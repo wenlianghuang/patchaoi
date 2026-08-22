@@ -13,7 +13,7 @@
 | 階段 | 狀態 | 說明 |
 |------|------|------|
 | **Phase 0** | ✅ 完成 | 專案初始化、算法契約鎖定、驗收腳本 |
-| Phase 1A | ⬜ 待做 | Memory Bank 建庫 + Coreset |
+| **Phase 1A** | ✅ 完成 | Memory Bank 建庫 + Coreset（metal_nut、screw） |
 | Phase 1B | ⬜ 待做 | Heatmap + Segmentation |
 | Phase 1C | ⬜ 待做 | MVTec AUROC / PRO / 門檻曲線 |
 | Phase 1D | ⬜ 待做 | DINO vs EfficientNet 對照 |
@@ -136,13 +136,83 @@ python scripts/verify_contract.py \
 
 ---
 
-## Phase 1：Python 基線（待做）
+## Phase 1：Python 基線
 
-### 1A — Memory Bank 建庫
+### 1A — Memory Bank 建庫 ✅
 
-- MVTec 類別：`metal_nut`、`screw`
-- Coreset 目標：2048 或 4096 patches
-- 產出：`outputs/phase1/bank/dinov3_metal_nut/`（`bank.npz`、`meta.json`、`vectors.bin`）
+> **目標**：從 MVTec `train/good` 提取 patch 特徵，Coreset 壓縮後建庫，並校準 decision threshold。
+
+#### 1A.1 已完成項目
+
+- [x] `poc2/coreset.py` — k-center greedy Coreset（cosine 距離）
+- [x] `poc2/io.py` — MVTec 資料夾讀取
+- [x] `poc2/embed.py` — batch patch embedding 提取
+- [x] `scripts/download_mvtec.py` — 從 Hugging Face 下載並解壓指定類別
+- [x] `scripts/build_bank.py` — 建庫主腳本
+- [x] `metal_nut`、`screw` 兩類別 bank 已建
+
+#### 1A.2 資料放置
+
+```text
+data/mvtec/
+  metal_nut/train/good/*.png
+  screw/train/good/*.png
+```
+
+下載指令（約 5 GB 壓縮檔，只解壓指定類別）：
+
+```bash
+python scripts/download_mvtec.py --category metal_nut --category screw
+```
+
+#### 1A.3 建庫指令
+
+```bash
+source .venv/bin/activate
+python scripts/build_bank.py --category metal_nut
+python scripts/build_bank.py --category screw
+```
+
+**參數（可由 `configs/dinov3_mvtec.yaml` 覆寫）：**
+
+| 參數 | 預設 | 說明 |
+|------|------|------|
+| coreset target | 2048 | Memory Bank patch 數 |
+| seed | 42 | Coreset 可重現 |
+| calibration | test_good | 門檻校準用 good 集合 |
+| fpr | 0.05 | 目標 false positive rate |
+
+#### 1A.4 產出物
+
+```text
+outputs/phase1/bank/dinov3_metal_nut/
+  bank.npz          # Mac 格式
+  meta.json         # C++/iPad pack 元資料
+  vectors.bin       # float32 LE, (2048, 384)
+  build_report.json # 建庫報告
+outputs/phase1/bank/dinov3_screw/
+  ...
+```
+
+#### 1A.5 驗收標準
+
+| 檢查項 | 門檻 |
+|--------|------|
+| bank patch 數 | = **2048** |
+| 產出三件套 | `bank.npz`、`meta.json`、`vectors.bin` |
+| 隨機 5 張 train good | score **< threshold** |
+| `build_report.json` | 含 n_source_images、coreset_ratio |
+
+#### 1A.6 執行紀錄
+
+| 類別 | train good | raw patches | bank | threshold | coreset ratio |
+|------|------------|-------------|------|-----------|---------------|
+| metal_nut | 220 | 126,720 | 2048 | 0.0716 | 1.62% |
+| screw | 320 | 184,320 | 2048 | 0.0833 | 1.11% |
+
+隨機 5 張 train good 驗證：**全部 score < threshold** ✅
+
+---
 
 ### 1B — Heatmap + Segmentation
 
@@ -208,8 +278,12 @@ python scripts/verify_contract.py \
 # Phase 0 驗收
 python scripts/verify_contract.py
 
-# Phase 1（待實作）
-# python scripts/build_bank.py --category metal_nut
+# Phase 1A 建庫
+python scripts/download_mvtec.py --category metal_nut --category screw
+python scripts/build_bank.py --category metal_nut
+python scripts/build_bank.py --category screw
+
+# Phase 1B+（待實作）
 # python scripts/eval_mvtec.py --category metal_nut
 
 # Phase 2（待實作）
