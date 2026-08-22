@@ -6,18 +6,19 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
+import torch.nn as nn
 from PIL import Image
 from tqdm import tqdm
 
 from .preprocess import PreprocessConfig, preprocess_images
 
 if TYPE_CHECKING:
-    from .backbone.dinov3 import Dinov3PatchEmbedWrapper
+    pass
 
 
 @torch.inference_mode()
 def extract_patch_embeddings(
-    model: "Dinov3PatchEmbedWrapper",
+    model: nn.Module,
     images: list[Image.Image],
     *,
     image_size: int,

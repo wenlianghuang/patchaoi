@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
+from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
 from poc2.bank import BankMeta, MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE, MODEL_ID, MODEL_KEY, PATCH_SIZE  # noqa: E402
+from poc2.constants import IMAGE_SIZE, PATCH_SIZE  # noqa: E402
 from poc2.coreset import coreset_sampling  # noqa: E402
 from poc2.embed import extract_patch_embeddings  # noqa: E402
 from poc2.io import list_images, load_rgb, mvtec_layout  # noqa: E402
@@ -57,11 +57,17 @@ def _flatten_embeddings(embeddings: np.ndarray) -> np.ndarray:
     show_default=True,
 )
 @click.option(
+    "--backbone",
+    type=click.Choice(["dinov3", "efficientnet"]),
+    default="dinov3",
+    show_default=True,
+)
+@click.option(
     "--config",
     "config_path",
     type=click.Path(path_type=Path),
-    default=ROOT / "configs" / "dinov3_mvtec.yaml",
-    show_default=True,
+    default=None,
+    help="Config yaml (default depends on --backbone)",
 )
 @click.option("--image-size", type=int, default=None)
 @click.option("--coreset-size", type=int, default=None, help="Target bank size (default from config)")
@@ -85,8 +91,9 @@ def _flatten_embeddings(embeddings: np.ndarray) -> np.ndarray:
 @click.option("--local-files-only/--download", default=True, show_default=True)
 def main(
     category: str,
+    backbone: str,
     data_root: Path,
-    config_path: Path,
+    config_path: Path | None,
     image_size: int | None,
     coreset_size: int | None,
     seed: int | None,
@@ -97,6 +104,9 @@ def main(
     out_dir: Path | None,
     local_files_only: bool,
 ) -> None:
+    slug = backbone_slug(backbone)
+    if config_path is None:
+        config_path = ROOT / ("configs/efficientnet_mvtec.yaml" if slug == "efficientnet" else "configs/dinov3_mvtec.yaml")
     cfg = _load_config(config_path if config_path.exists() else None)
     image_size = image_size or int(cfg.get("image_size", IMAGE_SIZE))
     coreset_size = coreset_size or int(cfg.get("coreset", {}).get("target_size", 2048))
@@ -106,13 +116,16 @@ def main(
 
     layout = mvtec_layout(data_root, category)
     train_paths = list_images(layout.train_good)
-    click.echo(f"Category: {category}")
+    click.echo(f"Category: {category}  backbone: {slug}")
     click.echo(f"Train good: {len(train_paths)} images from {layout.train_good}")
 
-    model = load_vits16_wrapper(
+    model = load_backbone(
+        backbone,
         image_size=image_size,
         local_files_only=local_files_only,
     )
+    model_key = str(getattr(model, "model_key", slug))
+    model_id = str(getattr(model, "model_path", slug))
     train_imgs = [load_rgb(p) for p in train_paths]
     train_emb = extract_patch_embeddings(
         model,
@@ -132,8 +145,8 @@ def main(
     bank_vectors = np.ascontiguousarray(flat[indices], dtype=np.float32)
 
     meta = BankMeta(
-        model_key=MODEL_KEY,
-        model_id=MODEL_ID,
+        model_key=model_key,
+        model_id=model_id,
         image_size=image_size,
         patch_size=PATCH_SIZE,
         grid_h=int(train_emb.shape[1]),
@@ -145,6 +158,7 @@ def main(
         score_mode=score_mode,
         notes={
             "phase": "1A",
+            "backbone": slug,
             "category": category,
             "coreset_size": coreset_size,
             "coreset_seed": seed,
@@ -195,7 +209,7 @@ def main(
     }
 
     if out_dir is None:
-        out_dir = ROOT / "outputs" / "phase1" / "bank" / f"dinov3_{category}"
+        out_dir = ROOT / "outputs" / "phase1" / "bank" / f"{slug}_{category}"
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -207,7 +221,7 @@ def main(
         "phase": "1A",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "category": category,
-        "backbone": "dinov3",
+        "backbone": slug,
         "out_dir": str(out_dir),
         "n_source_images": len(train_paths),
         "n_patches_raw": n_patches_raw,

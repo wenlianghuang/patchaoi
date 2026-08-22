@@ -15,8 +15,8 @@
 | **Phase 0** | ✅ 完成 | 專案初始化、算法契約鎖定、驗收腳本 |
 | **Phase 1A** | ✅ 完成 | Memory Bank 建庫 + Coreset（metal_nut、screw） |
 | **Phase 1B** | ✅ 完成 | Heatmap upsample + Segmentation + 視覺化 |
-| Phase 1C | ⬜ 待做 | MVTec AUROC / PRO / 門檻曲線 |
-| Phase 1D | ⬜ 待做 | DINO vs EfficientNet 對照 |
+| **Phase 1C** | ✅ 完成 | MVTec AUROC / PRO / Overkill-Underkill 曲線 |
+| **Phase 1D** | ✅ 完成 | DINO vs EfficientNet 對照表 + latency |
 | Phase 2 | ⬜ 待做 | ONNX 匯出 + C++ ORT 管線 |
 | Phase 3 | ⬜ 待做 | Demo 看板 + 展示包 |
 
@@ -64,22 +64,24 @@ PoC2/
 │   ├── preprocess.py         # 固定 preprocess（對齊 HF DINOv3）
 │   ├── backbone/
 │   │   ├── dinov3.py         # 主 backbone ✅
-│   │   └── efficientnet.py   # 對照 backbone（Phase 1D）
+│   │   ├── efficientnet.py   # 對照 backbone ✅
+│   │   └── factory.py        # backbone 載入 ✅
 │   ├── bank.py               # Memory Bank + pack 格式
 │   ├── score.py              # anomaly score / 門檻校準
 │   ├── coreset.py            # Coreset sampling（Phase 1A）
 │   ├── segment.py            # upsample + threshold + morphology ✅
 │   ├── infer.py              # 單張推論管線 ✅
 │   ├── vis.py                # heatmap / mask 視覺化 ✅
-│   ├── metrics.py            # AUROC / PRO（Phase 1C）
+│   ├── metrics.py            # AUROC / PRO / 門檻曲線 ✅
 │   └── io.py                 # MVTec 資料讀取（Phase 1）
 ├── scripts/
 │   ├── verify_contract.py    # Phase 0 驗收 ✅
 │   ├── build_bank.py         # Phase 1A
 │   ├── vis_mvtec.py          # Phase 1B 視覺化 ✅
-│   ├── eval_mvtec.py         # Phase 1C
+│   ├── eval_mvtec.py         # Phase 1C 評估 ✅
 │   ├── export_onnx.py        # Phase 2A
-│   └── benchmark_python.py   # Phase 1 latency
+│   ├── benchmark_python.py   # Phase 1D latency ✅
+│   └── compare_backbones.py  # Phase 1D 對照表 ✅
 ├── cpp/                      # Phase 2 C++ 骨架
 ├── configs/
 │   ├── dinov3_mvtec.yaml
@@ -279,19 +281,112 @@ outputs/phase1/vis/screw/
 
 ---
 
-- Image AUROC、Pixel AUROC、PRO
-- Threshold vs FPR/FNR 曲線（Overkill / Underkill proxy）
+### 1C — MVTec 指標評估 ✅
 
-### 1D — EfficientNet-B0 對照
+> **目標**：在完整 test 集上量化 Image/Pixel AUROC、PRO，並輸出 Overkill（FPR）/ Underkill（FNR）門檻曲線。
 
-- 同一套 eval，輸出 DINO vs EffNet 對照表
+#### 1C.1 已完成項目
 
-**Phase 1 目標數字（參考）：**
+- [x] `poc2/metrics.py` — Image/Pixel AUROC、PRO、threshold curve
+- [x] `poc2/io.py` — test 集迭代、GT mask 讀取
+- [x] `scripts/eval_mvtec.py` — 批次評估 + JSON / CSV / 曲線圖
+
+#### 1C.2 評估指令
+
+```bash
+source .venv/bin/activate
+python scripts/eval_mvtec.py --category metal_nut
+python scripts/eval_mvtec.py --category screw
+```
+
+#### 1C.3 產出物
+
+```text
+outputs/phase1/metrics/
+  dinov3_metal_nut.json
+  dinov3_screw.json
+  overkill_underkill_metal_nut.csv
+  overkill_underkill_screw.csv
+  curves_metal_nut.png
+  curves_screw.png
+```
+
+#### 1C.4 指標說明
+
+| 指標 | 層級 | 說明 |
+|------|------|------|
+| Image AUROC | image | 以 `max(anomaly_map)` 為 score |
+| Pixel AUROC | pixel | upsampled map vs GT mask |
+| PRO | pixel | 每 region overlap，FPR∈[0,0.3] 積分 |
+| FPR（Overkill） | image | 良品被判 NG 比例 |
+| FNR（Underkill） | image | 不良品被判 OK 比例 |
+
+#### 1C.5 執行結果（DINOv3-vits16, coreset=2048）
+
+| 類別 | Image AUROC | Pixel AUROC | PRO | @ bank thr: FPR | FNR |
+|------|-------------|-------------|-----|-----------------|-----|
+| metal_nut | **1.000** | **0.984** | **0.992** | 0.091 | 0.000 |
+| screw | 0.834 | 0.914 | 0.754 | 0.073 | 0.370 |
+
+**參考目標：**
 
 | 類別 | Image AUROC | Pixel AUROC |
 |------|-------------|-------------|
-| metal_nut | ≥ 0.95 | ≥ 0.95 |
-| screw | ≥ 0.90 | ≥ 0.95 |
+| metal_nut | ≥ 0.95 ✅ | ≥ 0.95 ✅ |
+| screw | ≥ 0.90 ⚠️ 0.834 | ≥ 0.95 ⚠️ 0.914 |
+
+> screw 低於目標，主因是部分 defect 類型（`manipulated_front`、`thread_side`）與 good 樣本特徵接近，且 patch score 分離度不足。可於 Phase 1D 後嘗試：增大 coreset、調整 score_mode（topk）、或 per-category threshold sweep。
+
+### 1D — EfficientNet-B0 對照 ✅
+
+> **目標**：同一套 Memory Bank + eval 管線，對照 DINOv3（準確度）vs EfficientNet-B0（輕量/speed baseline）。
+
+#### 1D.1 已完成項目
+
+- [x] `poc2/backbone/efficientnet.py` — B0 features → 24×24×1280 patch grid
+- [x] `poc2/backbone/factory.py` — `--backbone dinov3|efficientnet` 統一載入
+- [x] `build_bank.py` / `eval_mvtec.py` 支援 `--backbone`
+- [x] `scripts/benchmark_python.py` — Python 推理 latency
+- [x] `scripts/compare_backbones.py` — 匯總對照 CSV
+
+#### 1D.2 執行指令
+
+```bash
+source .venv/bin/activate
+# EfficientNet 建庫 + 評估
+python scripts/build_bank.py --backbone efficientnet --category metal_nut
+python scripts/build_bank.py --backbone efficientnet --category screw
+python scripts/eval_mvtec.py --backbone efficientnet --category metal_nut
+python scripts/eval_mvtec.py --backbone efficientnet --category screw
+
+# Latency + 對照表
+python scripts/benchmark_python.py
+python scripts/compare_backbones.py
+```
+
+#### 1D.3 產出物
+
+```text
+outputs/phase1/bank/efficientnet_{category}/
+outputs/phase1/metrics/efficientnet_{category}.json
+outputs/phase1/compare/fps_python.json
+outputs/phase1/compare/dinov3_vs_efficientnet.csv
+```
+
+#### 1D.4 對照結果（coreset=2048, MPS/macOS）
+
+| Backbone | Category | Image AUROC | Pixel AUROC | PRO | P50 (ms) | Params |
+|----------|----------|-------------|-------------|-----|----------|--------|
+| **DINOv3-S** | metal_nut | **1.000** | **0.984** | **0.992** | **75** | ~86 MB |
+| EfficientNet-B0 | metal_nut | 0.976 | 0.934 | 0.974 | 169 | ~16 MB |
+| **DINOv3-S** | screw | **0.834** | **0.914** | **0.754** | **75** | ~86 MB |
+| EfficientNet-B0 | screw | 0.805 | 0.839 | 0.655 | 169 | ~16 MB |
+
+**Demo 結論：**
+
+- **DINOv3** 在兩類別上 AUROC / PRO **全面優於** EfficientNet-B0
+- **EfficientNet** 參數量約 **5× 更小**（16 MB vs 86 MB），適合極端資源受限場景
+- 在本機 **MPS** 上 EffNet 推理反而較慢（可能與 torchvision/MPS kernel 優化有關）；Phase 2 C++ 部署後應重新 benchmark
 
 ---
 
@@ -345,7 +440,17 @@ python scripts/build_bank.py --category screw
 python scripts/vis_mvtec.py --category metal_nut
 python scripts/vis_mvtec.py --category screw
 
-# Phase 1C（待實作）
+# Phase 1C 評估
+python scripts/eval_mvtec.py --category metal_nut
+python scripts/eval_mvtec.py --category screw
+
+# Phase 1D 對照
+python scripts/build_bank.py --backbone efficientnet --category metal_nut
+python scripts/eval_mvtec.py --backbone efficientnet --category metal_nut
+python scripts/benchmark_python.py
+python scripts/compare_backbones.py
+
+# Phase 2（待實作）
 
 # Phase 2（待實作）
 # python scripts/export_onnx.py

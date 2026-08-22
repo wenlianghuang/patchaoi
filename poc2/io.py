@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
+import numpy as np
 from PIL import Image
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
@@ -102,3 +104,53 @@ def mvtec_layout(data_root: Path, category: str) -> MvtecLayout:
     layout = MvtecLayout(root=root, category=category)
     layout.validate()
     return layout
+
+
+@dataclass(frozen=True)
+class MvtecTestSample:
+    path: Path
+    label: int  # 0 = good, 1 = defect
+    defect_type: str
+    gt_mask_path: Path | None = None
+
+
+def gt_mask_path(layout: MvtecLayout, defect_type: str, image_path: Path) -> Path:
+    return layout.ground_truth_root / defect_type / f"{image_path.stem}_mask.png"
+
+
+def load_gt_mask(path: Path, size: int) -> np.ndarray:
+    """Load binary GT mask resized to (size, size) with nearest neighbor."""
+    mask = Image.open(path).convert("L")
+    arr = np.asarray(mask, dtype=np.uint8)
+    if arr.shape != (size, size):
+        arr = cv2.resize(arr, (size, size), interpolation=cv2.INTER_NEAREST)
+    return (arr > 0).astype(np.uint8)
+
+
+def iter_mvtec_test(layout: MvtecLayout) -> list[MvtecTestSample]:
+    """All test images with labels and optional GT mask paths."""
+    samples: list[MvtecTestSample] = []
+    for sub in sorted(layout.test_root.iterdir()):
+        if not sub.is_dir():
+            continue
+        defect_type = sub.name
+        try:
+            paths = list_images(sub)
+        except FileNotFoundError:
+            continue
+        is_good = defect_type == "good"
+        for path in paths:
+            gt = None if is_good else gt_mask_path(layout, defect_type, path)
+            if gt is not None and not gt.exists():
+                gt = None
+            samples.append(
+                MvtecTestSample(
+                    path=path,
+                    label=0 if is_good else 1,
+                    defect_type=defect_type,
+                    gt_mask_path=gt,
+                )
+            )
+    if not samples:
+        raise FileNotFoundError(f"No MVTec test samples under {layout.test_root}")
+    return samples
