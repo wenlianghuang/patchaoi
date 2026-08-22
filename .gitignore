@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+
+# Data (symlink or download locally)
+data/mvtec/
+
+# Large outputs (keep structure via .gitkeep)
+outputs/**/*
+!outputs/**/.gitkeep
+
+# Model caches
+*.onnx
+*.npz
+*.bin
