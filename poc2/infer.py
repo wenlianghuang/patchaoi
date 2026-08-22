@@ -1,0 +1,66 @@
+"""Single-image inference: embed → anomaly map → segment."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+import torch
+from PIL import Image
+
+from .constants import IMAGE_SIZE
+from .preprocess import PreprocessConfig, preprocess_pil
+from .score import image_score
+from .segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
+
+if TYPE_CHECKING:
+    from .backbone.dinov3 import Dinov3PatchEmbedWrapper
+    from .bank import MemoryBank
+
+
+@dataclass
+class InferenceResult:
+    embeddings: np.ndarray  # (H, W, C)
+    anomaly_map: np.ndarray  # (H, W)
+    anomaly_map_up: np.ndarray  # (S, S)
+    mask: np.ndarray  # (S, S) uint8
+    image_score: float
+    is_ng: bool
+    threshold: float
+
+
+@torch.inference_mode()
+def infer_one(
+    model: "Dinov3PatchEmbedWrapper",
+    bank: "MemoryBank",
+    image: Image.Image,
+    *,
+    image_size: int = IMAGE_SIZE,
+    segment_config: SegmentConfig | None = None,
+) -> InferenceResult:
+    """Run full patch anomaly pipeline on one RGB image."""
+    cfg = PreprocessConfig(image_size=image_size)
+    device = getattr(model, "device", next(model.parameters()).device)
+    pixel_values = preprocess_pil(image, cfg).to(device)
+    emb = model(pixel_values).detach().float().cpu().numpy()[0]
+
+    amap = bank.anomaly_map(emb)
+    amap_up = upsample_anomaly_map(amap, size=image_size)
+    score = image_score(amap, bank.meta.score_mode)
+    threshold = float(bank.meta.threshold)
+
+    seg_cfg = segment_config or SegmentConfig(threshold=threshold, image_size=image_size)
+    if seg_cfg.threshold != threshold:
+        threshold = float(seg_cfg.threshold)
+    mask = segment_anomaly_map(amap_up, seg_cfg)
+
+    return InferenceResult(
+        embeddings=emb,
+        anomaly_map=amap,
+        anomaly_map_up=amap_up,
+        mask=mask,
+        image_score=score,
+        is_ng=score >= threshold,
+        threshold=threshold,
+    )

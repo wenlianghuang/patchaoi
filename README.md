@@ -14,7 +14,7 @@
 |------|------|------|
 | **Phase 0** | ✅ 完成 | 專案初始化、算法契約鎖定、驗收腳本 |
 | **Phase 1A** | ✅ 完成 | Memory Bank 建庫 + Coreset（metal_nut、screw） |
-| Phase 1B | ⬜ 待做 | Heatmap + Segmentation |
+| **Phase 1B** | ✅ 完成 | Heatmap upsample + Segmentation + 視覺化 |
 | Phase 1C | ⬜ 待做 | MVTec AUROC / PRO / 門檻曲線 |
 | Phase 1D | ⬜ 待做 | DINO vs EfficientNet 對照 |
 | Phase 2 | ⬜ 待做 | ONNX 匯出 + C++ ORT 管線 |
@@ -68,12 +68,15 @@ PoC2/
 │   ├── bank.py               # Memory Bank + pack 格式
 │   ├── score.py              # anomaly score / 門檻校準
 │   ├── coreset.py            # Coreset sampling（Phase 1A）
-│   ├── segment.py            # threshold + morphology（Phase 1B）
+│   ├── segment.py            # upsample + threshold + morphology ✅
+│   ├── infer.py              # 單張推論管線 ✅
+│   ├── vis.py                # heatmap / mask 視覺化 ✅
 │   ├── metrics.py            # AUROC / PRO（Phase 1C）
 │   └── io.py                 # MVTec 資料讀取（Phase 1）
 ├── scripts/
 │   ├── verify_contract.py    # Phase 0 驗收 ✅
 │   ├── build_bank.py         # Phase 1A
+│   ├── vis_mvtec.py          # Phase 1B 視覺化 ✅
 │   ├── eval_mvtec.py         # Phase 1C
 │   ├── export_onnx.py        # Phase 2A
 │   └── benchmark_python.py   # Phase 1 latency
@@ -214,12 +217,67 @@ outputs/phase1/bank/dinov3_screw/
 
 ---
 
-### 1B — Heatmap + Segmentation
+### 1B — Heatmap + Segmentation ✅
 
-- anomaly map upsample 至 384×384
-- threshold + morphology open/close
+> **目標**：patch anomaly map 上採樣至 384×384，threshold + morphology 分割，並輸出三聯圖（原圖 / heatmap / mask）。
 
-### 1C — MVTec 指標
+#### 1B.1 已完成項目
+
+- [x] `poc2/segment.py` — bilinear upsample、threshold、open/close morphology
+- [x] `poc2/infer.py` — 單張推論管線（embed → amap → segment）
+- [x] `poc2/vis.py` — heatmap / mask overlay、三聯圖輸出
+- [x] `scripts/vis_mvtec.py` — MVTec test 集批次視覺化
+
+#### 1B.2 管線
+
+```text
+embeddings (24,24,384)
+  → anomaly_map (24,24)
+  → upsample bilinear → (384,384)
+  → threshold (bank.meta.threshold)
+  → morphology open/close (kernel 3×3)
+  → binary mask
+```
+
+#### 1B.3 視覺化指令
+
+```bash
+source .venv/bin/activate
+python scripts/vis_mvtec.py --category metal_nut
+python scripts/vis_mvtec.py --category screw
+```
+
+#### 1B.4 產出物
+
+```text
+outputs/phase1/vis/metal_nut/
+  bent_002.png          # 三聯圖：original | heatmap | pred mask
+  scratch_008.png
+  good_001.png
+  vis_report.json
+outputs/phase1/vis/screw/
+  ...
+```
+
+#### 1B.5 驗收標準
+
+| 檢查項 | 門檻 |
+|--------|------|
+| upsample 尺寸 | **384×384** |
+| defect 圖 heatmap | 肉眼可見集中在瑕疵區 |
+| good test 圖 mask | 幾乎為空（mask area < 2%） |
+| 每類至少 10 張 defect + 5 張 good 視覺化 | ✓ |
+
+#### 1B.6 執行紀錄
+
+| 類別 | 輸出張數 | defect 有 mask 信號 | good mask 幾乎為空 |
+|------|----------|---------------------|-------------------|
+| metal_nut | 45（40 defect + 5 good） | 40/40 | 5/5 |
+| screw | 55（50 defect + 5 good） | 17/50（細小瑕疵 mask 面積極小） | 5/5 |
+
+> screw 部分 defect（如 `scratch_head`）patch 級異常很弱，image score 仍可判 NG，但 pixel mask 面積接近 0——Phase 1C 會用 pixel AUROC / PRO 量化。
+
+---
 
 - Image AUROC、Pixel AUROC、PRO
 - Threshold vs FPR/FNR 曲線（Overkill / Underkill proxy）
@@ -283,8 +341,11 @@ python scripts/download_mvtec.py --category metal_nut --category screw
 python scripts/build_bank.py --category metal_nut
 python scripts/build_bank.py --category screw
 
-# Phase 1B+（待實作）
-# python scripts/eval_mvtec.py --category metal_nut
+# Phase 1B 視覺化
+python scripts/vis_mvtec.py --category metal_nut
+python scripts/vis_mvtec.py --category screw
+
+# Phase 1C（待實作）
 
 # Phase 2（待實作）
 # python scripts/export_onnx.py
