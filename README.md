@@ -8,6 +8,100 @@
 
 ---
 
+## 專案定位與 AOI_Example 對照
+
+> 本節說明 PoC2 **在測什麼**、與 `AOI_Example` 的關係，以及為何 Phase 1 使用 MVTec 而非產線 AOI 照片。
+
+### 核心算法：與 AOI_Example 相同
+
+PoC2 **沒有**換一套檢測哲學。兩邊都是：
+
+1. 用良品 patch 特徵建 **Memory Bank**
+2. 待測圖每個 patch 與 bank 算 **cosine 相似度**
+3. Anomaly score = `1 - max cosine`（越大越不像良品）
+4. 整張分數 = `max(anomaly_map)`（預設）
+5. `score >= threshold` → **NG**；門檻由良品分數 **95 分位**校準（目標 FPR ≈ 5%）
+
+| 步驟 | AOI_Example | PoC2 |
+|------|-------------|------|
+| 建庫 | `python -m aoi build` | `python scripts/build_bank.py` |
+| 門檻校準 | `python -m aoi calibrate --fpr 0.05` | 建庫時內建（`test_good` + FPR 0.05） |
+| 檢測 | `python -m aoi detect --threshold …` | `infer_one` / `vis_mvtec.py` / `eval_mvtec.py` |
+| 輸出 | heatmap + overlay + OK/NG | heatmap + **mask** + OK/NG |
+
+Phase 0 驗收要求 PoC2 wrapper 與 `AOI_Example.aoi.backbone.Dinov3Backbone` 的 flat cosine ≥ **0.999**，確保兩邊數學一致。
+
+### 兩者差異：目的不同，不是算法不同
+
+```text
+AOI_Example                          PoC2
+─────────────                        ─────
+你的良品 / 待測 AOI 照片              MVTec 良品（metal_nut / screw 作 proxy）
+    ↓                                    ↓
+建 Memory Bank                        建 Memory Bank（+ Coreset 壓縮至 2048）
+    ↓                                    ↓
+calibrate (5% FPR)                    同樣 5% FPR 校準
+    ↓                                    ↓
+detect → 分數 + heatmap + OK/NG       detect → 分數 + heatmap + mask + OK/NG
+                                           ↓
+                                      整批 AUROC / PRO / 漏檢曲線（Phase 1C）
+                                           ↓
+                                      ONNX → C++ 部署（Phase 2，待做）
+```
+
+| 問題 | AOI_Example | PoC2 |
+|------|-------------|------|
+| **回答什麼** | 我的樣品能不能檢？ | 這套方法能不能標準化、量化、部署？ |
+| **資料** | `data/good`、`data/test`（自有 AOI 圖） | MVTec AD（公開 benchmark，暫代高紋理金屬件） |
+| **判定方式** | threshold + 約 5% 良品誤判 | **相同** |
+| **額外能力** | CLI + heatmap/overlay | + 瑕疵 mask、整批指標、backbone 對照、C++ 契約 |
+
+簡言之：**AOI_Example = 實驗室版工具；PoC2 = 同一算法的產線版草稿**（固定契約 + 標準資料驗證 + 準備 C++）。
+
+### PoC2 各 Phase 在測什麼
+
+| Phase | 在驗證什麼 | 跟 AOI_Example 的差別 |
+|-------|-----------|----------------------|
+| **0** | Python 算法與 AOI_Example 數學一致 | AOI 假設自己寫的對；PoC2 要可驗收 |
+| **1A** | 建庫 pipeline 自動化、bank 格式固定（給 C++ 用） | AOI 是手動 CLI |
+| **1B** | heatmap 能否變成 **binary mask**（threshold + morphology） | AOI 只有 heatmap/overlay |
+| **1C** | 整批 **Image/Pixel AUROC、PRO、FPR/FNR 曲線** | AOI 用自有圖，通常不做整批學術指標 |
+| **1D** | DINO vs EfficientNet 準度/速度 trade-off | AOI 未做 backbone 對照 |
+| **2** | ONNX 匯出 + C++ ORT 數值對齊 | AOI 僅 Python |
+| **3** | Demo 看板、展示包 | — |
+
+Phase 1C 的 AUROC / PRO **不是**換一種判斷方式，而是在固定 threshold 邏輯之外，額外量化「整批表現好不好」——方便比較算法、backbone、或之後 C++ 是否 drift。
+
+### 為何 Phase 1 用 MVTec，不用產線 AOI 圖？
+
+1. PoC2 repo **尚未納入**真實鏡片/高反射產線資料集；MVTec 是現成、可重複的 benchmark。
+2. Phase 1C 需要 **ground truth**（每張已知 good/defect、瑕疵 pixel mask），才能算 AUROC / PRO。
+3. `metal_nut` / `screw` 僅作 **金属/高紋理 proxy**，不是最終產品類別；README「已知限制」亦說明 MVTec 無鏡片類。
+
+後續接真實 AOI 時，流程仍與 AOI_Example 相同：`train/good 建庫 → calibrate(5% FPR) → detect`。
+
+### 指標速查：Overkill / Underkill
+
+| 指標 | 別名 | 意思 | 產線語言 |
+|------|------|------|----------|
+| **FPR** | Overkill | 良品被判 NG | 過殺 / 誤判 |
+| **FNR** | Underkill | 不良品被判 OK | 漏檢 |
+
+兩邊都允許約 **5% FPR**（門檻校準目標）。**FNR 高**代表真瑕疵分數與良品重疊、分不開——這是方法 separability 問題，不是 PoC2 用了不同的 threshold 哲學。
+
+### screw 表現較差的原因（Phase 1 實測摘要）
+
+screw 在 `@ bank threshold` 下 **FNR ≈ 37%**（44/119 不良判成 OK），而 metal_nut **FNR = 0%**。主因：
+
+1. **分數重疊**：good 分數約 0.064–0.121（mean 0.075），大量 defect 落在同一區間；門檻 0.083 切不開。
+2. **瑕疵類型差異大**（漏檢率）：`thread_side` ~65%、`manipulated_front` ~46%、`scratch_head` ~42%；`scratch_neck` 僅 ~8%（較明顯）。
+3. **人眼 vs 模型**：人眼看整體形狀/語意；模型用 24×24 patch 與 bank 比 cosine——細小紋理/manipulation 在 DINO 特徵空間與正常螺紋太接近。
+4. **mask 與 image score 脫節**：Phase 1B 僅 17/50 張 defect 有 mask 信號（`mask_area_ratio > 0.001`）；部分 NG 靠 image score 判出，pixel mask 仍近乎全空。
+
+改善方向（見 Phase 1C 備註）：增大 coreset、`score_mode=topk`、per-category threshold sweep。
+
+---
+
 ## 開發進度總覽
 
 | 階段 | 狀態 | 說明 |
@@ -413,7 +507,7 @@ outputs/phase1/compare/dinov3_vs_efficientnet.csv
 | 專案 | 用途 |
 |------|------|
 | `DINOv3_Monitoring` | 原始 Memory Bank + iPad 部署 PoC |
-| `AOI_Example` | `Dinov3Backbone` 參考實作、驗收對照 |
+| `AOI_Example` | `Dinov3Backbone` 參考實作、驗收對照；算法與 PoC2 對照見上文「專案定位與 AOI_Example 對照」 |
 
 ---
 
@@ -449,8 +543,6 @@ python scripts/build_bank.py --backbone efficientnet --category metal_nut
 python scripts/eval_mvtec.py --backbone efficientnet --category metal_nut
 python scripts/benchmark_python.py
 python scripts/compare_backbones.py
-
-# Phase 2（待實作）
 
 # Phase 2（待實作）
 # python scripts/export_onnx.py
