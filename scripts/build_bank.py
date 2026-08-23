@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 1A: build Normal Memory Bank from MVTec train/good with Coreset sampling.
+"""Phase 1A: build Normal Memory Bank from train/good with Coreset sampling.
+
+Dataset root is ``data/<dataset>/`` (default ``data/mvtec``). Custom data
+belongs under ``data/custom/<category>/``, not ``data/mvtec``.
 
 Outputs under outputs/phase1/bank/<backbone>_<category>/:
   bank.npz, meta.json, vectors.bin, build_report.json
@@ -25,7 +28,7 @@ from poc2.bank import BankMeta, MemoryBank  # noqa: E402
 from poc2.constants import IMAGE_SIZE, PATCH_SIZE  # noqa: E402
 from poc2.coreset import coreset_sampling  # noqa: E402
 from poc2.embed import extract_patch_embeddings  # noqa: E402
-from poc2.io import list_images, load_rgb, mvtec_layout  # noqa: E402
+from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
 from poc2.score import calibrate_threshold, image_score  # noqa: E402
 
 
@@ -48,13 +51,20 @@ def _flatten_embeddings(embeddings: np.ndarray) -> np.ndarray:
     "--category",
     type=str,
     required=True,
-    help="MVTec category, e.g. metal_nut or screw",
+    help="Category folder name, e.g. metal_nut, screw, or medicine",
+)
+@click.option(
+    "--dataset",
+    type=str,
+    default="mvtec",
+    show_default=True,
+    help="Dataset name under data/, e.g. mvtec or custom",
 )
 @click.option(
     "--data-root",
     type=click.Path(path_type=Path),
-    default=ROOT / "data" / "mvtec",
-    show_default=True,
+    default=None,
+    help="Override data root (default: data/<dataset>)",
 )
 @click.option(
     "--backbone",
@@ -91,8 +101,9 @@ def _flatten_embeddings(embeddings: np.ndarray) -> np.ndarray:
 @click.option("--local-files-only/--download", default=True, show_default=True)
 def main(
     category: str,
+    dataset: str,
     backbone: str,
-    data_root: Path,
+    data_root: Path | None,
     config_path: Path | None,
     image_size: int | None,
     coreset_size: int | None,
@@ -114,9 +125,11 @@ def main(
     score_mode = score_mode or str(cfg.get("score", {}).get("mode", "max"))
     fpr = fpr if fpr is not None else float(cfg.get("score", {}).get("threshold_fpr", 0.05))
 
-    layout = mvtec_layout(data_root, category)
+    if data_root is None:
+        data_root = ROOT / "data" / dataset
+    layout = dataset_layout(data_root, category)
     train_paths = list_images(layout.train_good)
-    click.echo(f"Category: {category}  backbone: {slug}")
+    click.echo(f"Dataset: {dataset}  category: {category}  backbone: {slug}")
     click.echo(f"Train good: {len(train_paths)} images from {layout.train_good}")
 
     model = load_backbone(
@@ -159,6 +172,7 @@ def main(
         notes={
             "phase": "1A",
             "backbone": slug,
+            "dataset": dataset,
             "category": category,
             "coreset_size": coreset_size,
             "coreset_seed": seed,
@@ -220,6 +234,7 @@ def main(
     report = {
         "phase": "1A",
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "dataset": dataset,
         "category": category,
         "backbone": slug,
         "out_dir": str(out_dir),

@@ -109,7 +109,7 @@ screw 在 `@ bank threshold` 下 **FNR ≈ 37%**（44/119 不良判成 OK），�
 | **Phase 0** | ✅ 完成 | 專案初始化、算法契約鎖定、驗收腳本 |
 | **Phase 1A** | ✅ 完成 | Memory Bank 建庫 + Coreset（metal_nut、screw） |
 | **Phase 1B** | ✅ 完成 | Heatmap upsample + Segmentation + 視覺化 |
-| **Phase 1C** | ✅ 完成 | MVTec AUROC / PRO / Overkill-Underkill 曲線 |
+| **Phase 1C** | ✅ 完成 | MVTec AUROC / PRO(per region overlap) / Overkill-Underkill 曲線 |
 | **Phase 1D** | ✅ 完成 | DINO vs EfficientNet 對照表 + latency |
 | Phase 2 | ✅ 完成 | ONNX 匯出 + C++ ORT 管線 + 數值對齊 |
 | Phase 3 | ✅ 完成 | Demo 看板 + 展示包 |
@@ -168,7 +168,7 @@ PoC2/
 │   ├── vis.py                # heatmap / mask 視覺化 ✅
 │   ├── metrics.py            # AUROC / PRO / 門檻曲線 ✅
 │   ├── demo.py               # Phase 3 看板資產生成 ✅
-│   └── io.py                 # MVTec 資料讀取（Phase 1）
+│   └── io.py                 # 資料夾讀取（mvtec / custom）
 ├── scripts/
 │   ├── verify_contract.py    # Phase 0 驗收 ✅
 │   ├── build_bank.py         # Phase 1A
@@ -182,7 +182,7 @@ PoC2/
 ├── configs/
 │   ├── dinov3_mvtec.yaml
 │   └── efficientnet_mvtec.yaml
-├── data/                     # MVTec 資料（本地放置，gitignore）
+├── data/                     # 資料集（mvtec / custom，本地放置）
 └── outputs/
     ├── phase0/               # 契約驗收報告
     ├── phase1/
@@ -246,7 +246,7 @@ python scripts/verify_contract.py \
 #### 1A.1 已完成項目
 
 - [x] `poc2/coreset.py` — k-center greedy Coreset（cosine 距離）
-- [x] `poc2/io.py` — MVTec 資料夾讀取
+- [x] `poc2/io.py` — 資料夾讀取（`data/<dataset>/<category>/`）
 - [x] `poc2/embed.py` — batch patch embedding 提取
 - [x] `scripts/download_mvtec.py` — 從 Hugging Face 下載並解壓指定類別
 - [x] `scripts/build_bank.py` — 建庫主腳本
@@ -254,13 +254,23 @@ python scripts/verify_contract.py \
 
 #### 1A.2 資料放置
 
+官方 MVTec 與自有資料分開放，不要把非 MVTec 類別塞進 `data/mvtec/`：
+
 ```text
-data/mvtec/
-  metal_nut/train/good/*.png
-  screw/train/good/*.png
+data/
+  mvtec/                 # 官方 MVTec AD
+    metal_nut/train/good/*.png
+    screw/train/good/*.png
+  custom/                # 自有 / 其他資料集
+    medicine/train/good/
+    medicine/test/good/
+    medicine/test/<defect>/
+    medicine/ground_truth/<defect>/<stem>_mask.png
 ```
 
-下載指令（約 5 GB 壓縮檔，只解壓指定類別）：
+每個 category 都用同一套資料夾約定：`<dataset>/<category>/{train,test}/…`。
+
+下載 MVTec（約 5 GB 壓縮檔，只解壓指定類別）：
 
 ```bash
 python scripts/download_mvtec.py --category metal_nut --category screw
@@ -272,6 +282,7 @@ python scripts/download_mvtec.py --category metal_nut --category screw
 source .venv/bin/activate
 python scripts/build_bank.py --category metal_nut
 python scripts/build_bank.py --category screw
+python scripts/build_bank.py --dataset custom --category medicine
 ```
 
 **參數（可由 `configs/dinov3_mvtec.yaml` 覆寫）：**
@@ -343,6 +354,7 @@ embeddings (24,24,384)
 source .venv/bin/activate
 python scripts/vis_mvtec.py --category metal_nut
 python scripts/vis_mvtec.py --category screw
+python scripts/vis_mvtec.py --dataset custom --category medicine
 ```
 
 #### 1B.4 產出物
@@ -393,6 +405,7 @@ outputs/phase1/vis/screw/
 source .venv/bin/activate
 python scripts/eval_mvtec.py --category metal_nut
 python scripts/eval_mvtec.py --category screw
+python scripts/eval_mvtec.py --dataset custom --category medicine
 ```
 
 #### 1C.3 產出物
@@ -665,14 +678,17 @@ python scripts/verify_contract.py
 python scripts/download_mvtec.py --category metal_nut --category screw
 python scripts/build_bank.py --category metal_nut
 python scripts/build_bank.py --category screw
+python scripts/build_bank.py --dataset custom --category medicine
 
 # Phase 1B 視覺化
 python scripts/vis_mvtec.py --category metal_nut
 python scripts/vis_mvtec.py --category screw
+python scripts/vis_mvtec.py --dataset custom --category medicine
 
 # Phase 1C 評估
 python scripts/eval_mvtec.py --category metal_nut
 python scripts/eval_mvtec.py --category screw
+python scripts/eval_mvtec.py --dataset custom --category medicine
 
 # Phase 1D 對照
 python scripts/build_bank.py --backbone efficientnet --category metal_nut

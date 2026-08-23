@@ -1,5 +1,7 @@
 #include "poc2/pipeline.hpp"
 
+#include <opencv2/imgcodecs.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -42,6 +44,13 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Load image once — disk I/O is outside the timed window (same as Python).
+    cv::Mat bgr = cv::imread(image, cv::IMREAD_COLOR);
+    if (bgr.empty()) {
+        std::cerr << "Failed to read image: " << image << "\n";
+        return 1;
+    }
+
     poc2::PipelineConfig config;
     config.onnx_path = onnx;
     config.bank_dir = bank;
@@ -49,24 +58,50 @@ int main(int argc, char** argv) {
     poc2::Pipeline pipeline(config);
 
     for (int i = 0; i < warmup; ++i) {
-        (void)pipeline.run(image);
+        (void)pipeline.run_bgr(bgr);
     }
 
     std::vector<double> totals;
     totals.reserve(static_cast<size_t>(runs));
+    std::vector<double> preprocess_ms;
+    std::vector<double> infer_ms;
+    std::vector<double> score_ms;
+    std::vector<double> segment_ms;
+    preprocess_ms.reserve(static_cast<size_t>(runs));
+    infer_ms.reserve(static_cast<size_t>(runs));
+    score_ms.reserve(static_cast<size_t>(runs));
+    segment_ms.reserve(static_cast<size_t>(runs));
+
     poc2::PipelineResult last;
     for (int i = 0; i < runs; ++i) {
-        last = pipeline.run(image);
+        last = pipeline.run_bgr(bgr);
         totals.push_back(last.total_ms);
+        preprocess_ms.push_back(last.preprocess_ms);
+        infer_ms.push_back(last.infer_ms);
+        score_ms.push_back(last.score_ms);
+        segment_ms.push_back(last.segment_ms);
     }
 
-    std::sort(totals.begin(), totals.end());
-    const double p50 = totals[totals.size() / 2];
-    const double p99 = totals[static_cast<size_t>(static_cast<double>(totals.size()) * 0.99)];
-    const double mean = std::accumulate(totals.begin(), totals.end(), 0.0) / totals.size();
+    auto percentile = [](std::vector<double> values, double q) -> double {
+        if (values.empty()) {
+            return 0.0;
+        }
+        std::sort(values.begin(), values.end());
+        const double idx = q * static_cast<double>(values.size() - 1);
+        const size_t lo = static_cast<size_t>(idx);
+        const size_t hi = std::min(lo + 1, values.size() - 1);
+        const double frac = idx - static_cast<double>(lo);
+        return values[lo] * (1.0 - frac) + values[hi] * frac;
+    };
+
+    const double mean = std::accumulate(totals.begin(), totals.end(), 0.0) / static_cast<double>(totals.size());
+    const double p50 = percentile(totals, 0.50);
+    const double p99 = percentile(totals, 0.99);
     const char* provider = use_gpu ? "CoreMLExecutionProvider" : "CPUExecutionProvider";
 
     std::cout << "{\n";
+    std::cout << "  \"timing_window\": \"loaded_bgr_to_segment\",\n";
+    std::cout << "  \"disk_io_excluded\": true,\n";
     std::cout << "  \"gpu_enabled\": " << (use_gpu ? "true" : "false") << ",\n";
     std::cout << "  \"execution_provider\": \"" << provider << "\",\n";
     std::cout << "  \"runs\": " << runs << ",\n";
@@ -74,6 +109,12 @@ int main(int argc, char** argv) {
     std::cout << "  \"latency_ms_p50\": " << p50 << ",\n";
     std::cout << "  \"latency_ms_p99\": " << p99 << ",\n";
     std::cout << "  \"fps_mean\": " << (1000.0 / mean) << ",\n";
+    std::cout << "  \"breakdown_p50\": {\n";
+    std::cout << "    \"preprocess\": " << percentile(preprocess_ms, 0.50) << ",\n";
+    std::cout << "    \"infer\": " << percentile(infer_ms, 0.50) << ",\n";
+    std::cout << "    \"score\": " << percentile(score_ms, 0.50) << ",\n";
+    std::cout << "    \"segment\": " << percentile(segment_ms, 0.50) << "\n";
+    std::cout << "  },\n";
     std::cout << "  \"breakdown_last\": {\n";
     std::cout << "    \"preprocess\": " << last.preprocess_ms << ",\n";
     std::cout << "    \"infer\": " << last.infer_ms << ",\n";

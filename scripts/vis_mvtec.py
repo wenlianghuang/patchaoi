@@ -55,6 +55,13 @@ def _sample_paths(paths: list[Path], n: int, seed: int) -> list[Path]:
 @click.command()
 @click.option("--category", type=str, required=True)
 @click.option(
+    "--dataset",
+    type=str,
+    default="mvtec",
+    show_default=True,
+    help="Dataset name under data/, e.g. mvtec or custom",
+)
+@click.option(
     "--bank-dir",
     type=click.Path(path_type=Path),
     default=None,
@@ -63,8 +70,8 @@ def _sample_paths(paths: list[Path], n: int, seed: int) -> list[Path]:
 @click.option(
     "--data-root",
     type=click.Path(path_type=Path),
-    default=ROOT / "data" / "mvtec",
-    show_default=True,
+    default=None,
+    help="Override data root (default: data/<dataset>)",
 )
 @click.option(
     "--config",
@@ -98,8 +105,9 @@ def _sample_paths(paths: list[Path], n: int, seed: int) -> list[Path]:
 @click.option("--local-files-only/--download", default=True, show_default=True)
 def main(
     category: str,
+    dataset: str,
     bank_dir: Path | None,
-    data_root: Path,
+    data_root: Path | None,
     config_path: Path,
     image_size: int | None,
     max_per_defect: int,
@@ -118,6 +126,8 @@ def main(
     if not npz_path.exists():
         raise click.ClickException(f"Missing bank: {npz_path}. Run build_bank.py first.")
 
+    if data_root is None:
+        data_root = ROOT / "data" / dataset
     layout = mvtec_layout(data_root, category)
     if out_dir is None:
         out_dir = ROOT / "outputs" / "phase1" / "vis" / category

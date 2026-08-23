@@ -6,8 +6,9 @@ __pycache__/
 .mypy_cache/
 .DS_Store
 
-# Data (symlink or download locally)
-data/mvtec/
+# Local datasets (MVTec download, custom drops, etc.)
+data/*
+!data/.gitkeep
 
 # Large outputs (keep structure via .gitkeep)
 outputs/**/*

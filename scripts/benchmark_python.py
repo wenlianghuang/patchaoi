@@ -33,10 +33,17 @@ from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
 )
 @click.option("--category", type=str, default="metal_nut", show_default=True)
 @click.option(
+    "--dataset",
+    type=str,
+    default="mvtec",
+    show_default=True,
+    help="Dataset name under data/, e.g. mvtec or custom",
+)
+@click.option(
     "--data-root",
     type=click.Path(path_type=Path),
-    default=ROOT / "data" / "mvtec",
-    show_default=True,
+    default=None,
+    help="Override data root (default: data/<dataset>)",
 )
 @click.option("--image-size", type=int, default=IMAGE_SIZE, show_default=True)
 @click.option("--warmup", type=int, default=10, show_default=True)
@@ -51,13 +58,16 @@ from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
 def main(
     backbone: tuple[str, ...],
     category: str,
-    data_root: Path,
+    dataset: str,
+    data_root: Path | None,
     image_size: int,
     warmup: int,
     runs: int,
     out: Path,
     local_files_only: bool,
 ) -> None:
+    if data_root is None:
+        data_root = ROOT / "data" / dataset
     layout = mvtec_layout(data_root, category)
     sample_path = next(iter(sorted(layout.test_good.glob("*.png"))))
     image = load_rgb(sample_path)

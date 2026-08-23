@@ -22,6 +22,9 @@ from poc2.backbone.dinov3 import load_vits16_wrapper
 from poc2.constants import IMAGE_SIZE
 from poc2.infer import infer_one
 from poc2.io import load_rgb
+from poc2.preprocess import PreprocessConfig, preprocess_pil
+from poc2.score import image_score
+from poc2.segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
 from poc2.vis import make_triptych, save_triptych
 
 DEFAULT_CATEGORIES = ("metal_nut", "screw")
@@ -120,6 +123,48 @@ def load_curve_records(metrics_dir: Path, backbone: str, category: str) -> list[
         return list(csv.DictReader(f))
 
 
+def _python_pipeline_stages(
+    model,
+    bank: MemoryBank,
+    rgb,
+    *,
+    device: str,
+    image_size: int = IMAGE_SIZE,
+) -> dict[str, float]:
+    """Time preprocess / infer / score / segment from an already-loaded RGB image."""
+    import torch
+
+    cfg = PreprocessConfig(image_size=image_size)
+    threshold = float(bank.meta.threshold)
+    seg_cfg = SegmentConfig(threshold=threshold, image_size=image_size)
+
+    t0 = time.perf_counter()
+    pixel_values = preprocess_pil(rgb, cfg).to(device)
+    t1 = time.perf_counter()
+
+    with torch.inference_mode():
+        emb = model(pixel_values)
+        sync_torch_device(device)
+        emb_np = emb.detach().float().cpu().numpy()[0]
+    t2 = time.perf_counter()
+
+    amap = bank.anomaly_map(emb_np)
+    _ = image_score(amap, bank.meta.score_mode)
+    t3 = time.perf_counter()
+
+    amap_up = upsample_anomaly_map(amap, size=image_size)
+    _ = segment_anomaly_map(amap_up, seg_cfg)
+    t4 = time.perf_counter()
+
+    return {
+        "preprocess": (t1 - t0) * 1000.0,
+        "infer": (t2 - t1) * 1000.0,
+        "score": (t3 - t2) * 1000.0,
+        "segment": (t4 - t3) * 1000.0,
+        "total": (t4 - t0) * 1000.0,
+    }
+
+
 def benchmark_python_pipeline(
     *,
     bank_dir: Path,
@@ -129,6 +174,7 @@ def benchmark_python_pipeline(
     local_files_only: bool = True,
     use_gpu: bool = True,
 ) -> dict[str, Any]:
+    """Full-pipeline latency from already-loaded RGB (disk I/O excluded)."""
     device = resolve_torch_device("gpu" if use_gpu else "cpu")
     bank = MemoryBank.load_npz(bank_dir / "bank.npz")
     model = load_vits16_wrapper(
@@ -136,22 +182,34 @@ def benchmark_python_pipeline(
         local_files_only=local_files_only,
         device=device,
     )
+    # Load once outside the timed window — matches C++ preload + run_bgr.
     rgb = load_rgb(image_path)
 
     for _ in range(warmup):
-        infer_one(model, bank, rgb, image_size=IMAGE_SIZE)
+        _python_pipeline_stages(model, bank, rgb, device=device)
     sync_torch_device(device)
 
-    times: list[float] = []
-    for _ in range(runs):
-        t0 = time.perf_counter()
-        infer_one(model, bank, rgb, image_size=IMAGE_SIZE)
-        sync_torch_device(device)
-        times.append((time.perf_counter() - t0) * 1000.0)
+    totals: list[float] = []
+    preprocess: list[float] = []
+    infer: list[float] = []
+    score: list[float] = []
+    segment: list[float] = []
+    last_stages: dict[str, float] = {}
 
-    arr = np.asarray(times, dtype=np.float64)
+    for _ in range(runs):
+        stages = _python_pipeline_stages(model, bank, rgb, device=device)
+        last_stages = stages
+        totals.append(stages["total"])
+        preprocess.append(stages["preprocess"])
+        infer.append(stages["infer"])
+        score.append(stages["score"])
+        segment.append(stages["segment"])
+
+    arr = np.asarray(totals, dtype=np.float64)
     return {
         "runtime": "python_full_pipeline",
+        "timing_window": "loaded_rgb_to_segment",
+        "disk_io_excluded": True,
         "device": device,
         "gpu_enabled": device in ("cuda", "mps"),
         "image": str(image_path),
@@ -161,6 +219,18 @@ def benchmark_python_pipeline(
         "latency_ms_p50": float(np.percentile(arr, 50)),
         "latency_ms_p99": float(np.percentile(arr, 99)),
         "fps_mean": float(1000.0 / arr.mean()),
+        "breakdown_p50": {
+            "preprocess": float(np.percentile(preprocess, 50)),
+            "infer": float(np.percentile(infer, 50)),
+            "score": float(np.percentile(score, 50)),
+            "segment": float(np.percentile(segment, 50)),
+        },
+        "breakdown_last": {
+            "preprocess": last_stages.get("preprocess", 0.0),
+            "infer": last_stages.get("infer", 0.0),
+            "score": last_stages.get("score", 0.0),
+            "segment": last_stages.get("segment", 0.0),
+        },
     }
 
 
@@ -458,22 +528,17 @@ def plot_overkill_underkill(
 
 def plot_latency_overview(
     *,
-    python_backbone: dict[str, Any] | None,
     python_full: dict[str, Any] | None,
     cpp_full: dict[str, Any] | None,
     out_path: Path,
 ) -> None:
+    """Fair side-by-side: full pipeline only (no Phase-1D CPU backbone bar)."""
     plt = _setup_matplotlib(out_path.parent)
     labels: list[str] = []
     p50: list[float] = []
     p99: list[float] = []
     colors: list[str] = []
 
-    if python_backbone:
-        labels.append("Python\n(backbone)")
-        p50.append(float(python_backbone["latency_ms_p50"]))
-        p99.append(float(python_backbone["latency_ms_p99"]))
-        colors.append("#4C78A8")
     if python_full:
         py_dev = python_full.get("device", "cpu")
         labels.append(f"Python\n({py_dev})")
@@ -482,7 +547,7 @@ def plot_latency_overview(
         colors.append("#72B7B2")
     if cpp_full:
         provider = cpp_full.get("execution_provider", "CPUExecutionProvider")
-        short = "CoreML" if "CoreML" in provider else "CPU"
+        short = "CoreML" if "CoreML" in str(provider) else "CPU"
         labels.append(f"C++ ORT\n({short})")
         p50.append(float(cpp_full["latency_ms_p50"]))
         p99.append(float(cpp_full["latency_ms_p99"]))
@@ -493,12 +558,85 @@ def plot_latency_overview(
 
     x = np.arange(len(labels))
     width = 0.35
-    fig, ax = plt.subplots(figsize=(8, 4))
-    ax.bar(x - width / 2, p50, width, label="P50", color=colors, alpha=0.85)
-    ax.bar(x + width / 2, p99, width, label="P99", color=colors, alpha=0.45, hatch="//")
+    fig, ax = plt.subplots(figsize=(7, 4.2))
+    bars50 = ax.bar(x - width / 2, p50, width, label="P50", color=colors, alpha=0.9)
+    bars99 = ax.bar(x + width / 2, p99, width, label="P99", color=colors, alpha=0.45, hatch="//")
+    for bar, val in zip(bars50, p50):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 2,
+            f"{val:.0f}",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+        )
+    for bar, val in zip(bars99, p99):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 2,
+            f"{val:.0f}",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            color="#555555",
+        )
     ax.set_xticks(x, labels)
     ax.set_ylabel("Latency (ms)")
-    ax.set_title("GPU latency comparison — P50 / P99")
+    ax.set_title("Full-pipeline latency (disk I/O excluded) — P50 / P99")
+    ax.legend()
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+def plot_stage_breakdown(
+    *,
+    python_full: dict[str, Any] | None,
+    cpp_full: dict[str, Any] | None,
+    out_path: Path,
+) -> None:
+    """Grouped bars: preprocess / infer / score / segment for Python vs C++."""
+    plt = _setup_matplotlib(out_path.parent)
+    stages = ["preprocess", "infer", "score", "segment"]
+    py_bd = (python_full or {}).get("breakdown_p50") or (python_full or {}).get("breakdown_last") or {}
+    cpp_bd = (cpp_full or {}).get("breakdown_p50") or (cpp_full or {}).get("breakdown_last") or {}
+    if not py_bd and not cpp_bd:
+        return
+
+    py_vals = [float(py_bd.get(s, 0.0)) for s in stages]
+    cpp_vals = [float(cpp_bd.get(s, 0.0)) for s in stages]
+    x = np.arange(len(stages))
+    width = 0.35
+
+    fig, ax = plt.subplots(figsize=(8.5, 4.2))
+    py_label = f"Python ({(python_full or {}).get('device', '?')})"
+    cpp_ep = (cpp_full or {}).get("execution_provider", "CPU")
+    cpp_short = "CoreML" if "CoreML" in str(cpp_ep) else "CPU"
+    cpp_label = f"C++ ({cpp_short})"
+
+    bars_py = ax.bar(x - width / 2, py_vals, width, label=py_label, color="#72B7B2")
+    bars_cpp = ax.bar(x + width / 2, cpp_vals, width, label=cpp_label, color="#F58518")
+
+    ymax = max(py_vals + cpp_vals + [1.0])
+    for bars in (bars_py, bars_cpp):
+        for bar in bars:
+            h = bar.get_height()
+            if h <= 0:
+                continue
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                h + ymax * 0.02,
+                f"{h:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+            )
+
+    ax.set_xticks(x, stages)
+    ax.set_ylabel("Latency P50 (ms)")
+    ax.set_title("Stage breakdown — same timing window (loaded image → segment)")
     ax.legend()
     ax.grid(True, axis="y", alpha=0.3)
     fig.tight_layout()
@@ -546,12 +684,13 @@ def render_html(manifest: dict[str, Any]) -> str:
     align = manifest.get("align", {})
     python_full = manifest.get("latency", {}).get("python_full", {}) or {}
     cpp_full = manifest.get("latency", {}).get("cpp_full", {}) or {}
-    python_bb = manifest.get("latency", {}).get("python_backbone", {}) or {}
     gallery = manifest.get("gallery", [])
     charts = manifest.get("charts", {})
-    gpu_mode = manifest.get("gpu_mode", {})
     py_device = python_full.get("device", "cpu")
     cpp_provider = cpp_full.get("execution_provider", "CPUExecutionProvider")
+    py_bd = python_full.get("breakdown_p50") or python_full.get("breakdown_last") or {}
+    cpp_bd = cpp_full.get("breakdown_p50") or cpp_full.get("breakdown_last") or {}
+    stage_chart = charts.get("stage_breakdown") or charts.get("cpp_breakdown") or ""
 
     ng_match = bool(align.get("ng_match"))
     ng_class = "pass" if ng_match else ""
@@ -581,6 +720,14 @@ def render_html(manifest: dict[str, Any]) -> str:
                 f'<figcaption>{item["category"]} — {item["name"]}</figcaption></figure>'
             )
         return "\n".join(blocks)
+
+    def stage_rows_html() -> str:
+        lines = []
+        for s in ("preprocess", "infer", "score", "segment"):
+            pv = float(py_bd.get(s, 0) or 0)
+            cv = float(cpp_bd.get(s, 0) or 0)
+            lines.append(f"<tr><td>{s}</td><td>{pv:.2f}</td><td>{cv:.2f}</td></tr>")
+        return "\n".join(lines)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant">
@@ -621,6 +768,15 @@ def render_html(manifest: dict[str, Any]) -> str:
       margin-bottom: 1.25rem;
     }}
     h2 {{ margin-top: 0; font-size: 1.15rem; }}
+    .note {{
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: #1e3a8a;
+      font-size: 0.92rem;
+      margin-bottom: 1rem;
+    }}
     .stats {{
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -647,12 +803,18 @@ def render_html(manifest: dict[str, Any]) -> str:
 </head>
 <body>
   <header>
-    <h1>PoC2 — GPU Benchmark Dashboard</h1>
-    <p>Python PyTorch ({py_device}) vs C++ ONNX Runtime ({cpp_provider}) · Memory Bank patch anomaly detection</p>
+    <h1>PoC2 — Fair Latency Dashboard</h1>
+    <p>同一計時窗口：已載入影像 → preprocess → infer → score → segment（不含 disk I/O / 模型載入）</p>
   </header>
   <main>
     <section>
-      <h2>GPU 執行摘要</h2>
+      <h2>計時契約</h2>
+      <div class="note">
+        <strong>起跑點對齊：</strong>Python 與 C++ 皆在「影像已在記憶體」後開始計時；
+        模型／ORT session／bank 載入與 disk read 皆排除。
+        Python 走 PyTorch ({py_device})；C++ 走 ONNX Runtime ({cpp_provider})。
+        此圖比較的是<strong>部署路徑 latency</strong>，不是「同 kernel 下誰比較快」。
+      </div>
       <div class="stats">
         <div class="stat"><div class="label">Python device</div><div class="value">{py_device}</div></div>
         <div class="stat"><div class="label">C++ ORT provider</div><div class="value" style="font-size:1rem">{cpp_provider}</div></div>
@@ -664,14 +826,22 @@ def render_html(manifest: dict[str, Any]) -> str:
     </section>
 
     <section>
-      <h2>Latency 對照（同 GPU 條件）</h2>
+      <h2>全管線 Latency（公平對照）</h2>
       <img src="{charts.get('latency_overview', '')}" alt="latency overview"/>
-      <img src="{charts.get('cpp_breakdown', '')}" alt="cpp breakdown" style="margin-top:1rem"/>
     </section>
 
     <section>
+      <h2>分項 Breakdown（同一窗口）</h2>
+      <img src="{stage_chart}" alt="stage breakdown"/>
+      <table>
+        <thead><tr><th>Stage</th><th>Python P50 (ms)</th><th>C++ P50 (ms)</th></tr></thead>
+        <tbody>{stage_rows_html()}</tbody>
+      </table>
+    </section>
+
     <section>
       <h2>AUROC / PRO 對照</h2>
+      <img src="{charts.get('auroc_bars', '')}" alt="AUROC bars"/>
       <table>
         <thead><tr><th>Backbone</th><th>Category</th><th>Img AUROC</th><th>Pix AUROC</th><th>PRO</th><th>FPR</th><th>FNR</th></tr></thead>
         <tbody>{metric_rows_html()}</tbody>
@@ -686,7 +856,7 @@ def render_html(manifest: dict[str, Any]) -> str:
 
     <section>
       <h2>Python vs C++ 對齊</h2>
-      <p>對照圖：<code>{align.get('image', '')}</code> — Python score={align.get('python_score', 0):.4f}，C++ score={align.get('cpp_score', 0):.4f}</p>
+      <p>對照圖：<code>{align.get('image', '')}</code> — Python score={float(align.get('python_score', 0) or 0):.4f}，C++ score={float(align.get('cpp_score', 0) or 0):.4f}</p>
       <img src="{charts.get('align_panel', '')}" alt="python vs cpp"/>
     </section>
 
@@ -695,7 +865,7 @@ def render_html(manifest: dict[str, Any]) -> str:
       <div class="gallery">{gallery_html()}</div>
     </section>
   </main>
-  <footer>Generated {manifest.get('timestamp', '')} — PoC2 Phase 3</footer>
+  <footer>Generated {manifest.get('timestamp', '')} — PoC2 Phase 3 (fair timing)</footer>
 </body>
 </html>
 """
@@ -773,10 +943,8 @@ def build_demo_pack(
         curve_chart_paths[cat] = f"assets/charts/{curve_path.name}"
 
     fps_data = _read_json(fps_json) or {}
-    python_backbone = next(
-        (r for r in fps_data.get("results", []) if r.get("backbone") == "dinov3"),
-        None,
-    )
+    # Phase-1D CPU backbone-only numbers are intentionally NOT mixed into the
+    # fair full-pipeline latency chart.
 
     python_full = benchmark_python_pipeline(
         bank_dir=bank_dir,
@@ -805,16 +973,22 @@ def build_demo_pack(
 
     latency_overview_path = charts_dir / "latency_overview.png"
     plot_latency_overview(
-        python_backbone=python_backbone,
         python_full=python_full,
         cpp_full=cpp_full,
         out_path=latency_overview_path,
     )
 
-    breakdown = (cpp_full or {}).get("breakdown_last", {})
+    stage_path = charts_dir / "stage_breakdown.png"
+    plot_stage_breakdown(
+        python_full=python_full,
+        cpp_full=cpp_full,
+        out_path=stage_path,
+    )
+
+    cpp_bd = (cpp_full or {}).get("breakdown_p50") or (cpp_full or {}).get("breakdown_last") or {}
     breakdown_path = charts_dir / "cpp_breakdown.png"
-    if breakdown:
-        plot_cpp_breakdown(breakdown, breakdown_path)
+    if cpp_bd:
+        plot_cpp_breakdown(cpp_bd, breakdown_path)
 
     align_info: dict[str, Any] = _read_json(align_report) or {}
     align_panel_path = charts_dir / "align_panel.png"
@@ -845,9 +1019,14 @@ def build_demo_pack(
         "categories": list(categories),
         "compare_rows": compare_rows,
         "latency": {
-            "python_backbone": python_backbone,
+            "timing_window": "loaded_image_to_segment",
+            "disk_io_excluded": True,
             "python_full": python_full,
             "cpp_full": cpp_full,
+            "phase1d_backbone_cpu_reference": next(
+                (r for r in fps_data.get("results", []) if r.get("backbone") == "dinov3"),
+                None,
+            ),
         },
         "align": align_info,
         "gallery": gallery,
@@ -856,7 +1035,8 @@ def build_demo_pack(
             "curves_metal_nut": curve_chart_paths.get("metal_nut", ""),
             "curves_screw": curve_chart_paths.get("screw", ""),
             "latency_overview": "assets/charts/latency_overview.png",
-            "cpp_breakdown": "assets/charts/cpp_breakdown.png" if breakdown else "",
+            "stage_breakdown": "assets/charts/stage_breakdown.png",
+            "cpp_breakdown": "assets/charts/cpp_breakdown.png" if cpp_bd else "",
             "align_panel": "assets/charts/align_panel.png",
         },
     }

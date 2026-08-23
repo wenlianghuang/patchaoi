@@ -1,4 +1,4 @@
-"""Image I/O and MVTec AD dataset helpers."""
+"""Image I/O and dataset folder helpers (MVTec-compatible layout)."""
 
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ def load_rgb(path: Path) -> Image.Image:
 
 
 @dataclass(frozen=True)
-class MvtecLayout:
-    """Standard MVTec AD folder layout for one category."""
+class DatasetLayout:
+    """``<root>/<category>/{train,test}/…`` — MVTec AD and custom datasets."""
 
     root: Path
     category: str
@@ -76,21 +76,45 @@ class MvtecLayout:
     def validate(self) -> None:
         if not self.train_good.is_dir():
             raise FileNotFoundError(
-                f"MVTec train/good not found: {self.train_good}\n"
-                f"Expected layout: {self.root}/<category>/train/good/*.png"
+                f"train/good not found: {self.train_good}\n"
+                f"Expected layout: {self.root}/<category>/train/good/*"
             )
         list_images(self.train_good)
+
+
+# Backward-compatible alias.
+MvtecLayout = DatasetLayout
+
+
+def _layout_candidates(data_root: Path) -> list[Path]:
+    data_root = Path(data_root)
+    return [
+        data_root,
+        data_root / "mvtec_anomaly_detection",
+        data_root / "MVTecAD",
+    ]
+
+
+def resolve_dataset_root(data_root: Path, category: str) -> Path:
+    """Parent of ``<category>/train/good``.
+
+    Accepts ``data/mvtec``, ``data/custom``, or a nested extract such as
+    ``data/mvtec/mvtec_anomaly_detection``.
+    """
+    for candidate in _layout_candidates(data_root):
+        if (candidate / category / "train" / "good").is_dir():
+            return candidate
+    raise FileNotFoundError(
+        f"No category '{category}' with train/good under {data_root}.\n"
+        f"Expected: <data_root>/{category}/train/good/*\n"
+        "MVTec: data/mvtec/<category>/   Custom: data/custom/<category>/"
+    )
 
 
 def resolve_mvtec_root(data_root: Path) -> Path:
     """Accept ``data/mvtec`` or ``data/mvtec/mvtec_anomaly_detection``."""
     data_root = Path(data_root)
-    candidates = [
-        data_root,
-        data_root / "mvtec_anomaly_detection",
-        data_root / "MVTecAD",
-    ]
-    for candidate in candidates:
+    for candidate in _layout_candidates(data_root):
         if candidate.is_dir() and any((candidate / cat).is_dir() for cat in MVTec_CATEGORIES):
             return candidate
     raise FileNotFoundError(
@@ -99,11 +123,15 @@ def resolve_mvtec_root(data_root: Path) -> Path:
     )
 
 
-def mvtec_layout(data_root: Path, category: str) -> MvtecLayout:
-    root = resolve_mvtec_root(data_root)
-    layout = MvtecLayout(root=root, category=category)
+def dataset_layout(data_root: Path, category: str) -> DatasetLayout:
+    root = resolve_dataset_root(data_root, category)
+    layout = DatasetLayout(root=root, category=category)
     layout.validate()
     return layout
+
+
+def mvtec_layout(data_root: Path, category: str) -> DatasetLayout:
+    return dataset_layout(data_root, category)
 
 
 @dataclass(frozen=True)

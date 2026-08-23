@@ -59,6 +59,13 @@ def _group_by_batch(samples, batch_size: int):
     show_default=True,
 )
 @click.option(
+    "--dataset",
+    type=str,
+    default="mvtec",
+    show_default=True,
+    help="Dataset name under data/, e.g. mvtec or custom",
+)
+@click.option(
     "--bank-dir",
     type=click.Path(path_type=Path),
     default=None,
@@ -67,8 +74,8 @@ def _group_by_batch(samples, batch_size: int):
 @click.option(
     "--data-root",
     type=click.Path(path_type=Path),
-    default=ROOT / "data" / "mvtec",
-    show_default=True,
+    default=None,
+    help="Override data root (default: data/<dataset>)",
 )
 @click.option(
     "--config",
@@ -90,8 +97,9 @@ def _group_by_batch(samples, batch_size: int):
 def main(
     category: str,
     backbone: str,
+    dataset: str,
     bank_dir: Path | None,
-    data_root: Path,
+    data_root: Path | None,
     config_path: Path,
     image_size: int | None,
     batch_size: int,
@@ -117,6 +125,8 @@ def main(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if data_root is None:
+        data_root = ROOT / "data" / dataset
     layout = mvtec_layout(data_root, category)
     samples = iter_mvtec_test(layout)
     bank = MemoryBank.load_npz(npz_path)
@@ -177,11 +187,19 @@ def main(
     scores_arr = np.asarray(scores, dtype=np.float64)
 
     img_auc = image_auroc(labels_arr, scores_arr)
-    pix_auc = pixel_auroc(
-        np.concatenate([p.ravel() for p in pixel_true]),
-        np.concatenate([p.ravel() for p in pixel_score]),
-    )
-    pro = compute_pro(defect_gt, defect_amap, good_amap)
+    # Custom datasets often have image-level labels only (no GT masks).
+    # Pixel AUROC / PRO require both normal and anomalous pixels.
+    has_pixel_gt = bool(defect_gt)
+    if has_pixel_gt:
+        pix_auc: float | None = pixel_auroc(
+            np.concatenate([p.ravel() for p in pixel_true]),
+            np.concatenate([p.ravel() for p in pixel_score]),
+        )
+        pro: float | None = compute_pro(defect_gt, defect_amap, good_amap)
+    else:
+        pix_auc = None
+        pro = None
+        click.echo("No pixel GT masks found; skipping Pixel AUROC and PRO")
     curve = threshold_curve_image(labels_arr, scores_arr)
     curve_records = curve_to_records(curve)
 
@@ -203,6 +221,7 @@ def main(
         "n_good": int(good_mask.sum()),
         "n_defect": int(defect_mask.sum()),
         "image_auroc": img_auc,
+        "has_pixel_gt": has_pixel_gt,
         "pixel_auroc": pix_auc,
         "pro": pro,
         "threshold": thr,
@@ -225,8 +244,12 @@ def main(
         writer.writerows(curve_records)
 
     click.echo(f"Image AUROC: {img_auc:.4f}")
-    click.echo(f"Pixel AUROC: {pix_auc:.4f}")
-    click.echo(f"PRO:         {pro:.4f}")
+    if pix_auc is not None and pro is not None:
+        click.echo(f"Pixel AUROC: {pix_auc:.4f}")
+        click.echo(f"PRO:         {pro:.4f}")
+    else:
+        click.echo("Pixel AUROC: n/a (no ground-truth masks)")
+        click.echo("PRO:         n/a (no ground-truth masks)")
     click.echo(f"@ threshold={thr:.4f}: FPR={op_fpr:.4f}  FNR={op_fnr:.4f}")
     click.echo(f"Saved → {json_path}")
     click.echo(f"Saved → {csv_path}")
