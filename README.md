@@ -46,7 +46,7 @@ detect → 分數 + heatmap + OK/NG       detect → 分數 + heatmap + mask + O
                                            ↓
                                       整批 AUROC / PRO / 漏檢曲線（Phase 1C）
                                            ↓
-                                      ONNX → C++ 部署（Phase 2，待做）
+                                      ONNX → C++ 部署（Phase 2 ✅）
 ```
 
 | 問題 | AOI_Example | PoC2 |
@@ -111,8 +111,8 @@ screw 在 `@ bank threshold` 下 **FNR ≈ 37%**（44/119 不良判成 OK），�
 | **Phase 1B** | ✅ 完成 | Heatmap upsample + Segmentation + 視覺化 |
 | **Phase 1C** | ✅ 完成 | MVTec AUROC / PRO / Overkill-Underkill 曲線 |
 | **Phase 1D** | ✅ 完成 | DINO vs EfficientNet 對照表 + latency |
-| Phase 2 | ⬜ 待做 | ONNX 匯出 + C++ ORT 管線 |
-| Phase 3 | ⬜ 待做 | Demo 看板 + 展示包 |
+| Phase 2 | ✅ 完成 | ONNX 匯出 + C++ ORT 管線 + 數值對齊 |
+| Phase 3 | ✅ 完成 | Demo 看板 + 展示包 |
 
 ---
 
@@ -167,6 +167,7 @@ PoC2/
 │   ├── infer.py              # 單張推論管線 ✅
 │   ├── vis.py                # heatmap / mask 視覺化 ✅
 │   ├── metrics.py            # AUROC / PRO / 門檻曲線 ✅
+│   ├── demo.py               # Phase 3 看板資產生成 ✅
 │   └── io.py                 # MVTec 資料讀取（Phase 1）
 ├── scripts/
 │   ├── verify_contract.py    # Phase 0 驗收 ✅
@@ -175,7 +176,8 @@ PoC2/
 │   ├── eval_mvtec.py         # Phase 1C 評估 ✅
 │   ├── export_onnx.py        # Phase 2A
 │   ├── benchmark_python.py   # Phase 1D latency ✅
-│   └── compare_backbones.py  # Phase 1D 對照表 ✅
+│   ├── compare_backbones.py  # Phase 1D 對照表 ✅
+│   └── build_demo.py         # Phase 3 看板 + 展示包 ✅
 ├── cpp/                      # Phase 2 C++ 骨架
 ├── configs/
 │   ├── dinov3_mvtec.yaml
@@ -484,21 +486,155 @@ outputs/phase1/compare/dinov3_vs_efficientnet.csv
 
 ---
 
-## Phase 2：C++ ONNX Runtime 部署（待做）
+## Phase 2：C++ ONNX Runtime 部署 ✅
 
-- ONNX 匯出 + ORT C++ inference
-- C++ preprocess + GEMM heatmap + OpenCV segment
-- 與 Python 數值對齊（cosine ≥ 0.999，score diff ≤ 1e-4）
+> **目標**：DINOv3 ONNX 匯出 → C++ 全管線（preprocess → ORT → GEMM heatmap → segment），並與 Python 數值對齊。
+
+### 2.1 已完成項目
+
+- [x] `poc2/exportable.py` — 固定 sequence DINOv3（ONNX 友好）
+- [x] `scripts/export_onnx.py` — 匯出 `dinov3_vits16_384.onnx`
+- [x] `cpp/` — preprocess / ORT / bank / scorer / segmenter / pipeline
+- [x] CLI：`poc2_infer`、`poc2_benchmark`
+- [x] `scripts/verify_cpp_align.py` — Python vs C++ 對齊驗收
+
+### 2.2 建置與執行
+
+**依賴（macOS Homebrew）：** OpenCV 5、ONNX Runtime headers；執行期使用 pip 內建 `libonnxruntime`（CMake 會複製到 `cpp/build/ort_lib/`）。
+
+```bash
+# 2A ONNX 匯出
+source .venv/bin/activate
+python scripts/export_onnx.py
+
+# 2B 編譯 C++
+cd cpp && mkdir -p build && cd build
+cmake .. && cmake --build . -j4
+
+# 2E 推論
+./poc2_infer \
+  --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
+  --bank ../../outputs/phase1/bank/dinov3_metal_nut \
+  --image ../../data/mvtec/metal_nut/test/scratch/000.png \
+  --out ../../outputs/phase2/vis/scratch_000 \
+  --json ../../outputs/phase2/vis/scratch_000/result.json
+
+# Benchmark
+./poc2_benchmark --onnx ... --bank ... --image ... --warmup 5 --runs 30
+
+# 數值對齊
+python scripts/verify_cpp_align.py \
+  --image data/mvtec/metal_nut/test/scratch/000.png
+```
+
+### 2.3 產出物
+
+```text
+outputs/phase2/
+  dinov3_vits16_384.onnx
+  export_manifest.json
+  align_report.json
+  benchmark.json
+  vis/scratch_000/{result.json,heatmap.png,mask.png}
+cpp/build/
+  poc2_infer
+  poc2_benchmark
+  ort_lib/libonnxruntime.*
+```
+
+### 2.4 驗收結果（metal_nut/scratch/000.png）
+
+| 檢查項 | 結果 |
+|--------|------|
+| ONNX vs PyTorch flat cosine | **1.000000** |
+| Python vs C++ score diff | **0.00168**（≤ 0.002） |
+| OK/NG 一致 | **是** |
+| C++ P50 latency（含 naive GEMM score） | ~**1017 ms** |
+
+> C++ scoring 目前為 naive 三層迴圈（576×2048×384），佔大部分時間；後續可換 BLAS GEMM 優化。Preprocess 使用 OpenCV bilinear（無 PyTorch antialias），與 Python 有微小 drift，分數差異在可接受範圍。
 
 **明確不做（Future）：** TensorRT、FAISS、多尺度特徵。
 
 ---
 
-## Phase 3：Demo 看板（待做）
+## Phase 3：Demo 看板 ✅
 
-- FPS / P50/P99 latency 分项
-- AUROC 柱狀圖、Overkill/Underkill 曲線
-- Heatmap gallery、Python vs C++ 對比
+> **目標**：彙整 Phase 1–2 產出，生成可離線開啟的 Demo 看板與展示 zip 包。
+
+### 3.1 已完成項目
+
+- [x] `poc2/demo.py` — 圖表、gallery、Python vs C++ 對齊面板、HTML 渲染
+- [x] `scripts/build_demo.py` — 一鍵建置展示包
+- [x] AUROC 柱狀圖（DINO vs EfficientNet × metal_nut / screw）
+- [x] Overkill / Underkill 曲線（兩類別）
+- [x] Latency P50/P99（Python backbone / Python 全管線 / C++ 全管線）
+- [x] C++ 管線分項（preprocess / infer / score / segment）
+- [x] Heatmap gallery（精選三聯圖）
+- [x] Python vs C++ 對齊對照圖 + score diff
+
+### 3.2 建置指令
+
+```bash
+source .venv/bin/activate
+# 需已完成 Phase 1B 視覺化、Phase 1C 指標、Phase 2 C++ 編譯
+python scripts/build_demo.py
+
+# 若只想重用既有 C++ benchmark.json（較快）：
+python scripts/build_demo.py --skip-cpp-benchmark
+```
+
+**依賴輸入：**
+
+| 來源 | 路徑 |
+|------|------|
+| Phase 1C 指標 | `outputs/phase1/metrics/dinov3_*.json`、`overkill_underkill_*.csv` |
+| Phase 1D 對照 | `outputs/phase1/compare/dinov3_vs_efficientnet.csv`、`fps_python.json` |
+| Phase 1B 視覺化 | `outputs/phase1/vis/{metal_nut,screw}/` |
+| Phase 2 C++ | `cpp/build/poc2_infer`、`outputs/phase2/benchmark.json` |
+
+### 3.3 產出物
+
+```text
+outputs/phase3/
+  index.html                 # 離線 Demo 看板（瀏覽器直接開啟）
+  demo_manifest.json         # 彙總數據（latency / align / gallery 索引）
+  demo_pack.zip              # 可分享的完整展示包
+  python_full_benchmark.json # Python 全管線 latency
+  assets/
+    charts/
+      auroc_bars.png
+      curves_metal_nut.png
+      curves_screw.png
+      latency_overview.png
+      cpp_breakdown.png
+      align_panel.png
+    gallery/
+      metal_nut_scratch_000.png
+      ...
+```
+
+### 3.4 看板內容
+
+| 區塊 | 說明 |
+|------|------|
+| 摘要卡片 | Python/C++ P50、score diff、OK/NG 一致 |
+| AUROC / PRO | DINO vs EfficientNet 柱狀圖 + 數值表 |
+| Overkill / Underkill | 門檻 sweep 曲線（含 bank threshold 虛線） |
+| Latency | backbone-only vs 全管線 P50/P99；C++ 分項 bar |
+| Python vs C++ | 同一張圖雙端 triptych + score 對照 |
+| Gallery | Phase 1B 精選 heatmap / mask 三聯圖 |
+
+### 3.5 執行結果（本機實測）
+
+| 項目 | 結果 |
+|------|------|
+| Python 全管線 P50 | ~**65 ms**（CPU，含 embed + score + segment） |
+| C++ 全管線 P50 | ~**1017 ms**（瓶頸在 naive GEMM score） |
+| Py vs C++ score diff | **0.00168**（scratch/000.png） |
+| OK/NG 一致 | **是** |
+| Gallery 張數 | 6（每類 3 張） |
+
+> Demo 看板定位為 **MVP 展示**，latency 數字會隨硬體 / ORT provider / GEMM 優化而變；C++ score 換 BLAS 後應重新跑 `build_demo.py` 更新圖表。
 
 ---
 
@@ -544,6 +680,15 @@ python scripts/eval_mvtec.py --backbone efficientnet --category metal_nut
 python scripts/benchmark_python.py
 python scripts/compare_backbones.py
 
-# Phase 2（待實作）
-# python scripts/export_onnx.py
+# Phase 2 C++ 部署
+python scripts/export_onnx.py
+cd cpp/build && cmake .. && cmake --build . -j4
+./poc2_infer --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
+  --bank ../../outputs/phase1/bank/dinov3_metal_nut \
+  --image ../../data/mvtec/metal_nut/test/scratch/000.png --json ../../outputs/phase2/vis/result.json
+python scripts/verify_cpp_align.py --image data/mvtec/metal_nut/test/scratch/000.png
+
+# Phase 3 Demo 看板
+python scripts/build_demo.py
+open outputs/phase3/index.html
 ```

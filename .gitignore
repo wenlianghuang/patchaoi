@@ -13,6 +13,9 @@ data/mvtec/
 outputs/**/*
 !outputs/**/.gitkeep
 
+# C++ build artifacts
+cpp/build/
+
 # Model caches
 *.onnx
 *.npz
