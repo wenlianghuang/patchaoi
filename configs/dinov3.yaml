@@ -17,3 +17,12 @@ coreset:
 score:
   mode: max
   threshold_fpr: 0.05
+
+# Extra OK/NG rule for cropped oval tablets (missing corner / broken end).
+# Patch cosine does not see "a piece is gone". Disabled for other categories.
+shape:
+  enabled: true
+  categories: [medicine]
+  expected_ar: 2.12
+  ar_deficit_threshold: 0.05
+  symmetry_threshold: 0.055

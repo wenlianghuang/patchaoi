@@ -24,6 +24,7 @@ from poc2.defaults import default_align_image, default_bank_dir  # noqa: E402
 from poc2.infer import infer_one  # noqa: E402
 from poc2.io import load_rgb  # noqa: E402
 from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
+from poc2.shape import ShapeConfig  # noqa: E402
 
 
 def _cosine(a: np.ndarray, b: np.ndarray) -> float:
@@ -65,6 +66,7 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 )
 @click.option("--min-embed-cos", type=float, default=0.999, show_default=True)
 @click.option("--max-score-diff", type=float, default=0.002, show_default=True)
+@click.option("--shape/--no-shape", default=False, show_default=True, help="Also run ellipse/chip rule.")
 @click.option("--local-files-only/--download", default=True, show_default=True)
 def main(
     image: Path,
@@ -74,6 +76,7 @@ def main(
     out: Path,
     min_embed_cos: float,
     max_score_diff: float,
+    shape: bool,
     local_files_only: bool,
 ) -> None:
     image = Path(image)
@@ -90,7 +93,13 @@ def main(
     model = load_vits16_wrapper(image_size=IMAGE_SIZE, local_files_only=local_files_only)
     rgb = load_rgb(image)
 
-    py_result = infer_one(model, bank, rgb, image_size=IMAGE_SIZE)
+    py_result = infer_one(
+        model,
+        bank,
+        rgb,
+        image_size=IMAGE_SIZE,
+        shape_config=ShapeConfig() if shape else None,
+    )
     cfg = PreprocessConfig(image_size=IMAGE_SIZE)
     with torch.inference_mode():
         pv = preprocess_pil(rgb, cfg)
@@ -114,6 +123,8 @@ def main(
             "--json",
             str(json_path),
         ]
+        if shape:
+            cmd.append("--shape")
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             raise click.ClickException(f"poc2_infer failed:\n{proc.stdout}\n{proc.stderr}")
@@ -125,6 +136,9 @@ def main(
 
     score_diff = abs(py_result.image_score - float(cpp_json["score"]))
     ng_match = py_result.is_ng == bool(cpp_json["is_ng"])
+    shape_ng_match = True
+    if shape:
+        shape_ng_match = py_result.shape_ng == bool(cpp_json.get("shape_ng", False))
 
     # Preprocess diff: dump C++ preprocess via running ORT on python pv vs model - already have ort
     pv_max_diff = 0.0  # C++ preprocess may differ; score alignment is primary gate
@@ -138,13 +152,21 @@ def main(
             "score": py_result.image_score,
             "is_ng": py_result.is_ng,
             "threshold": py_result.threshold,
+            "shape_ng": py_result.shape_ng,
+            "shape_reason": py_result.shape_reason,
         },
         "cpp": cpp_json,
         "onnx_vs_pytorch_flat_cosine": embed_cos_pt_ort,
         "score_diff": score_diff,
         "ng_match": ng_match,
+        "shape_ng_match": shape_ng_match,
         "preprocess_max_abs_diff": pv_max_diff,
-        "passed": embed_cos_pt_ort >= min_embed_cos and score_diff <= max_score_diff and ng_match,
+        "passed": (
+            embed_cos_pt_ort >= min_embed_cos
+            and score_diff <= max_score_diff
+            and ng_match
+            and shape_ng_match
+        ),
     }
 
     out = Path(out)
@@ -155,7 +177,8 @@ def main(
 
     if not report["passed"]:
         raise click.ClickException(
-            f"Alignment FAILED: onnx_cos={embed_cos_pt_ort:.6f}, score_diff={score_diff:.6f}, ng_match={ng_match}"
+            f"Alignment FAILED: onnx_cos={embed_cos_pt_ort:.6f}, score_diff={score_diff:.6f}, "
+            f"ng_match={ng_match}, shape_ng_match={shape_ng_match}"
         )
     click.echo("Phase 2 alignment PASSED")
 

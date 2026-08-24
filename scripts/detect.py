@@ -13,6 +13,7 @@ from pathlib import Path
 
 import click
 import numpy as np
+import yaml
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,11 +27,13 @@ from poc2.defaults import (  # noqa: E402
     DEFAULT_BACKBONE,
     DEFAULT_CATEGORY,
     default_bank_dir,
+    default_config_path,
     resolve_bank_npz,
 )
 from poc2.infer import infer_one  # noqa: E402
 from poc2.io import list_images, load_rgb  # noqa: E402
 from poc2.segment import SegmentConfig  # noqa: E402
+from poc2.shape import shape_config_from_yaml  # noqa: E402
 from poc2.vis import make_triptych, overlay_heatmap, overlay_mask, save_triptych  # noqa: E402
 
 
@@ -88,6 +91,7 @@ def _backbone_from_bank(bank: MemoryBank, override: str | None) -> str:
     help="Output directory (default: outputs/detect/<category>)",
 )
 @click.option("--image-size", type=int, default=None)
+@click.option("--shape/--no-shape", default=None, help="Ellipse/chip rule (default: from config).")
 @click.option("--local-files-only/--download", default=True, show_default=True)
 def main(
     input_path: Path,
@@ -97,6 +101,7 @@ def main(
     threshold: float | None,
     out_dir: Path | None,
     image_size: int | None,
+    shape: bool | None,
     local_files_only: bool,
 ) -> None:
     if bank_path is None:
@@ -120,8 +125,19 @@ def main(
     paths = list_images(input_path)
     decision_thr = float(threshold) if threshold is not None else float(bank.meta.threshold)
     segment_config = SegmentConfig(threshold=decision_thr, image_size=image_size)
+    cfg_path = default_config_path(slug)
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    shape_config = shape_config_from_yaml(cfg or {}, category)
+    if shape is False:
+        shape_config = None
+    elif shape is True and shape_config is None:
+        from poc2.shape import ShapeConfig
+
+        shape_config = ShapeConfig()
 
     click.echo(f"Bank: {npz_path.parent}  threshold={decision_thr:.6f}  backbone={slug}")
+    if shape_config is not None:
+        click.echo(f"Shape rule: ellipse chip  ar_deficit>={shape_config.ar_deficit_threshold}")
     click.echo(f"Input: {len(paths)} image(s) from {input_path}")
     click.echo(f"Output: {out_dir}")
 
@@ -134,6 +150,7 @@ def main(
             image,
             image_size=image_size,
             segment_config=segment_config,
+            shape_config=shape_config,
         )
         label = "NG" if result.is_ng else "OK"
         stem = path.stem
@@ -151,6 +168,7 @@ def main(
             threshold=result.threshold,
             is_ng=result.is_ng,
             image_size=image_size,
+            note=result.shape_reason if result.shape_ng else "",
         )
         save_triptych(triptych_path, triptych)
         Image.fromarray(overlay_heatmap(image, result.anomaly_map_up, size=image_size)).save(
@@ -166,13 +184,16 @@ def main(
                 "threshold": float(result.threshold),
                 "label": label,
                 "is_ng": bool(result.is_ng),
+                "shape_ng": bool(result.shape_ng),
+                "shape_reason": result.shape_reason,
                 "triptych": str(triptych_path),
                 "heatmap": str(heatmap_path),
                 "overlay": str(overlay_path),
                 "mask": str(mask_path),
             }
         )
-        click.echo(f"  [{label}] score={result.image_score:.4f}  {path.name}")
+        extra = f"  {result.shape_reason}" if result.shape_ng else ""
+        click.echo(f"  [{label}] score={result.image_score:.4f}  {path.name}{extra}")
 
     summary = {
         "timestamp": datetime.now(timezone.utc).isoformat(),

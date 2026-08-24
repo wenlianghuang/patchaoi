@@ -95,6 +95,7 @@ def make_triptych(
     threshold: float | None = None,
     is_ng: bool | None = None,
     image_size: int | None = None,
+    note: str = "",
 ) -> np.ndarray:
     """Horizontal panel: original | heatmap overlay | mask overlay."""
     size = image_size or anomaly_map_up.shape[0]
@@ -119,6 +120,8 @@ def make_triptych(
         if score is not None:
             thr = f" thr={threshold:.4f}" if threshold is not None else ""
             parts.append(f"score={score:.4f}{thr}")
+        if note:
+            parts.append(note)
         draw.rectangle((0, canvas.shape[0] - 24, canvas.shape[1], canvas.shape[0]), fill=(0, 0, 0))
         draw.text((8, canvas.shape[0] - 20), "  ".join(parts), fill=(255, 255, 255))
         return np.asarray(pil)

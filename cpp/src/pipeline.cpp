@@ -5,9 +5,11 @@
 #include "poc2/preprocess.hpp"
 #include "poc2/scorer.hpp"
 #include "poc2/segmenter.hpp"
+#include "poc2/shape.hpp"
 
 #include <chrono>
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace poc2 {
 
@@ -66,11 +68,34 @@ PipelineResult Pipeline::run_bgr(const cv::Mat& bgr) {
     out.pred_mask = segment_anomaly_map(out.anomaly_map_up, out.threshold, config_.morph_kernel);
     const auto t4 = clock::now();
 
+    if (config_.shape.enabled) {
+        ShapeResult shape = evaluate_ellipse_chip(bgr, config_.shape);
+        out.shape_ng = shape.is_ng;
+        out.shape_reason = shape.reason;
+        out.shape_ar = shape.ar;
+        out.shape_ar_deficit = shape.ar_deficit;
+        out.shape_symmetry = shape.symmetry;
+        if (!shape.miss_mask.empty() && cv::countNonZero(shape.miss_mask) > 0) {
+            cv::Mat miss_up;
+            cv::resize(
+                shape.miss_mask,
+                miss_up,
+                cv::Size(config_.input_size, config_.input_size),
+                0,
+                0,
+                cv::INTER_NEAREST);
+            cv::max(out.pred_mask, miss_up, out.pred_mask);
+        }
+        out.is_ng = out.is_ng || out.shape_ng;
+    }
+    const auto t5 = clock::now();
+
     out.preprocess_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     out.infer_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
     out.score_ms = std::chrono::duration<double, std::milli>(t3 - t2).count();
     out.segment_ms = std::chrono::duration<double, std::milli>(t4 - t3).count();
-    out.total_ms = std::chrono::duration<double, std::milli>(t4 - t0).count();
+    out.shape_ms = std::chrono::duration<double, std::milli>(t5 - t4).count();
+    out.total_ms = std::chrono::duration<double, std::milli>(t5 - t0).count();
     return out;
 }
 

@@ -36,6 +36,7 @@ from poc2.metrics import (  # noqa: E402
 )
 from poc2.score import image_score  # noqa: E402
 from poc2.segment import upsample_anomaly_map  # noqa: E402
+from poc2.shape import evaluate_ellipse_chip, shape_config_from_yaml  # noqa: E402
 
 
 def _load_config(config_path: Path | None) -> dict:
@@ -137,6 +138,9 @@ def main(
 
     click.echo(f"Evaluating {category} ({slug}): {len(samples)} test images")
     click.echo(f"Bank threshold={bank.meta.threshold:.6f}  score_mode={bank.meta.score_mode}")
+    shape_config = shape_config_from_yaml(cfg, category)
+    if shape_config is not None:
+        click.echo("Shape rule: ellipse chip")
 
     labels: list[int] = []
     scores: list[float] = []
@@ -157,6 +161,13 @@ def main(
             amap = bank.anomaly_map(emb)
             amap_up = upsample_anomaly_map(amap, size=image_size)
             score = image_score(amap, bank.meta.score_mode)
+            shape_ng = False
+            shape_reason = ""
+            if shape_config is not None:
+                shape = evaluate_ellipse_chip(imgs[i], shape_config)
+                shape_ng = bool(shape.is_ng)
+                shape_reason = shape.reason
+            is_ng = score >= bank.meta.threshold or shape_ng
 
             labels.append(sample.label)
             scores.append(score)
@@ -166,7 +177,9 @@ def main(
                     "defect_type": sample.defect_type,
                     "label": sample.label,
                     "score": score,
-                    "is_ng": score >= bank.meta.threshold,
+                    "is_ng": is_ng,
+                    "shape_ng": shape_ng,
+                    "shape_reason": shape_reason,
                 }
             )
 
@@ -206,7 +219,7 @@ def main(
     thr = float(bank.meta.threshold)
     good_mask = labels_arr == 0
     defect_mask = labels_arr == 1
-    pred_ng = scores_arr >= thr
+    pred_ng = np.asarray([bool(e["is_ng"]) for e in per_image])
     op_fpr = float(pred_ng[good_mask].mean()) if good_mask.any() else 0.0
     op_fnr = float((~pred_ng[defect_mask]).mean()) if defect_mask.any() else 0.0
 

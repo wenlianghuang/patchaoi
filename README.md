@@ -161,7 +161,19 @@ cmake .. && cmake --build . -j4
   --out ../../outputs/phase2/vis/medicine_scratch \
   --json ../../outputs/phase2/vis/medicine_scratch/result.json
 
+# Ellipse / missing-corner rule (same as poc2/shape.py). Default off.
+./poc2_infer \
+  --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
+  --bank ../../outputs/phase1/bank/dinov3_medicine \
+  --image ../../data/custom/medicine/test/missing/IMG_1395.jpeg \
+  --shape \
+  --out ../../outputs/phase2/vis/medicine_chip \
+  --json ../../outputs/phase2/vis/medicine_chip/result.json
+
 python scripts/verify_cpp_align.py
+python scripts/verify_cpp_align.py \
+  --shape \
+  --image data/custom/medicine/test/missing/IMG_1395.jpeg
 ```
 
 本機對齊（歷史紀錄，metal_nut/scratch/000.png）：score diff **0.00168**，OK/NG 一致。C++ P50 約 **1017 ms**，瓶頸在 naive GEMM；換 BLAS 後應重測。

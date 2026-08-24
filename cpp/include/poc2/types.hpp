@@ -1,6 +1,7 @@
 #pragma once
 
 #include "poc2/constants.hpp"
+#include "poc2/shape.hpp"
 
 #include <opencv2/core.hpp>
 #include <string>
@@ -15,6 +16,7 @@ struct PipelineConfig {
     int input_size = kImageSize;
     int morph_kernel = 3;
     bool use_gpu = false;  // macOS: CoreML EP (GPU/ANE)
+    ShapeConfig shape;
 };
 
 struct PipelineResult {
@@ -28,8 +30,14 @@ struct PipelineResult {
     double infer_ms = 0.;
     double score_ms = 0.;
     double segment_ms = 0.;
+    double shape_ms = 0.;
     double total_ms = 0.;
     std::vector<float> embeddings;
+    bool shape_ng = false;
+    std::string shape_reason;
+    float shape_ar = 0.f;
+    float shape_ar_deficit = 0.f;
+    float shape_symmetry = 0.f;
 };
 
 }  // namespace poc2

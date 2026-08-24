@@ -35,6 +35,7 @@ add_library(poc2_core
     src/ort_runner.cpp
     src/scorer.cpp
     src/segmenter.cpp
+    src/shape.cpp
     src/pipeline.cpp
 )
 target_include_directories(poc2_core PUBLIC

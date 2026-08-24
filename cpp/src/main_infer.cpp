@@ -11,7 +11,7 @@ namespace {
 
 void print_usage() {
     std::cerr
-        << "Usage: poc2_infer --onnx MODEL.onnx --bank BANK_DIR --image IMG [--gpu] [--out DIR]\n"
+        << "Usage: poc2_infer --onnx MODEL.onnx --bank BANK_DIR --image IMG [--gpu] [--shape] [--out DIR]\n"
         << "       poc2_infer ... --json OUT.json\n";
 }
 
@@ -36,18 +36,25 @@ bool has_flag(int argc, char** argv, const std::string& key) {
 void write_json(
     const std::string& path,
     const poc2::PipelineResult& result,
-    const std::string& image_path) {
+    const std::string& image_path,
+    bool shape_enabled) {
     std::ofstream out(path);
     out << "{\n";
     out << "  \"image\": \"" << image_path << "\",\n";
     out << "  \"score\": " << result.image_score << ",\n";
     out << "  \"threshold\": " << result.threshold << ",\n";
     out << "  \"is_ng\": " << (result.is_ng ? "true" : "false") << ",\n";
+    out << "  \"shape_enabled\": " << (shape_enabled ? "true" : "false") << ",\n";
+    out << "  \"shape_ng\": " << (result.shape_ng ? "true" : "false") << ",\n";
+    out << "  \"shape_reason\": \"" << result.shape_reason << "\",\n";
+    out << "  \"shape_ar\": " << result.shape_ar << ",\n";
+    out << "  \"shape_symmetry\": " << result.shape_symmetry << ",\n";
     out << "  \"latency_ms\": {\n";
     out << "    \"preprocess\": " << result.preprocess_ms << ",\n";
     out << "    \"infer\": " << result.infer_ms << ",\n";
     out << "    \"score\": " << result.score_ms << ",\n";
     out << "    \"segment\": " << result.segment_ms << ",\n";
+    out << "    \"shape\": " << result.shape_ms << ",\n";
     out << "    \"total\": " << result.total_ms << "\n";
     out << "  }\n";
     out << "}\n";
@@ -67,6 +74,7 @@ int main(int argc, char** argv) {
     const std::string out_dir = arg_value(argc, argv, "--out");
     const std::string json_out = arg_value(argc, argv, "--json");
     const bool use_gpu = has_flag(argc, argv, "--gpu");
+    const bool use_shape = has_flag(argc, argv, "--shape");
 
     if (onnx.empty() || bank.empty() || image.empty()) {
         print_usage();
@@ -77,17 +85,22 @@ int main(int argc, char** argv) {
     config.onnx_path = onnx;
     config.bank_dir = bank;
     config.use_gpu = use_gpu;
+    config.shape.enabled = use_shape;
 
     poc2::Pipeline pipeline(config);
     const auto result = pipeline.run(image);
 
     std::cout << "score=" << result.image_score
               << " threshold=" << result.threshold
-              << " is_ng=" << (result.is_ng ? "NG" : "OK")
-              << " total_ms=" << result.total_ms << "\n";
+              << " is_ng=" << (result.is_ng ? "NG" : "OK");
+    if (use_shape) {
+        std::cout << " shape_ng=" << (result.shape_ng ? "NG" : "OK")
+                  << " shape=" << result.shape_reason;
+    }
+    std::cout << " total_ms=" << result.total_ms << "\n";
 
     if (!json_out.empty()) {
-        write_json(json_out, result, image);
+        write_json(json_out, result, image, use_shape);
         std::cout << "Wrote " << json_out << "\n";
     }
 

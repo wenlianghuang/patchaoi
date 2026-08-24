@@ -26,6 +26,7 @@ from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path
 from poc2.infer import infer_one  # noqa: E402
 from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
 from poc2.segment import mask_area_ratio  # noqa: E402
+from poc2.shape import shape_config_from_yaml  # noqa: E402
 from poc2.vis import make_triptych, save_triptych  # noqa: E402
 
 
@@ -144,6 +145,9 @@ def main(
     click.echo(f"Category: {category}")
     click.echo(f"Bank: {bank_dir}  threshold={bank.meta.threshold:.6f}")
     click.echo(f"Output: {out_dir}")
+    shape_config = shape_config_from_yaml(cfg, category)
+    if shape_config is not None:
+        click.echo("Shape rule: ellipse chip")
 
     entries: list[dict] = []
     groups = _iter_test_groups(layout.test_root)
@@ -156,7 +160,9 @@ def main(
 
         for path in selected:
             image = load_rgb(path)
-            result = infer_one(model, bank, image, image_size=image_size)
+            result = infer_one(
+                model, bank, image, image_size=image_size, shape_config=shape_config
+            )
             stem = path.stem
             out_name = f"{group_name}_{stem}.png"
             triptych = make_triptych(
@@ -168,6 +174,7 @@ def main(
                 threshold=result.threshold,
                 is_ng=result.is_ng,
                 image_size=image_size,
+                note=result.shape_reason if result.shape_ng else "",
             )
             out_path = out_dir / out_name
             save_triptych(out_path, triptych)
@@ -178,12 +185,16 @@ def main(
                 "output": str(out_path),
                 "score": result.image_score,
                 "is_ng": result.is_ng,
+                "shape_ng": result.shape_ng,
+                "shape_reason": result.shape_reason,
                 "mask_area_ratio": mask_area_ratio(result.mask),
             }
             entries.append(entry)
             click.echo(
                 f"  {group_name}/{path.name}: score={result.image_score:.4f} "
-                f"{'NG' if result.is_ng else 'OK'}  mask={entry['mask_area_ratio']:.4f}"
+                f"{'NG' if result.is_ng else 'OK'}"
+                f"{'  ' + result.shape_reason if result.shape_ng else ''}  "
+                f"mask={entry['mask_area_ratio']:.4f}"
             )
 
     defect_entries = [e for e in entries if e["group"] != "good"]
