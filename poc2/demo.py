@@ -20,6 +20,7 @@ from PIL import Image
 from poc2.bank import MemoryBank
 from poc2.backbone.dinov3 import load_vits16_wrapper
 from poc2.constants import IMAGE_SIZE
+from poc2.defaults import DEFAULT_CATEGORY, default_align_image
 from poc2.infer import infer_one
 from poc2.io import load_rgb
 from poc2.preprocess import PreprocessConfig, preprocess_pil
@@ -27,15 +28,16 @@ from poc2.score import image_score
 from poc2.segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
 from poc2.vis import make_triptych, save_triptych
 
-DEFAULT_CATEGORIES = ("metal_nut", "screw")
+DEFAULT_CATEGORIES = (DEFAULT_CATEGORY,)
 DEFAULT_BACKBONES = ("dinov3", "efficientnet")
 
 GALLERY_PICKS: dict[str, list[str]] = {
+    "medicine": ["scratch_IMG_1240.png", "scratch_IMG_1239.png", "good_IMG_1238.png"],
     "metal_nut": ["scratch_000.png", "bent_002.png", "good_001.png"],
     "screw": ["scratch_head_003.png", "manipulated_front_000.png", "good_003.png"],
 }
 
-ALIGN_IMAGE = "data/mvtec/metal_nut/test/scratch/000.png"
+ALIGN_IMAGE = str(default_align_image())
 
 
 def resolve_torch_device(preferred: str = "auto") -> str:
@@ -415,6 +417,20 @@ def build_align_panel(
     }
 
 
+def _gallery_picks(src_dir: Path, category: str) -> list[str]:
+    named = [name for name in GALLERY_PICKS.get(category, []) if (src_dir / name).is_file()]
+    if named:
+        return named
+    files = sorted(
+        path.name
+        for path in src_dir.glob("*.png")
+        if path.name != "vis_report.json"
+    )
+    defect = [name for name in files if not name.startswith("good_")]
+    good = [name for name in files if name.startswith("good_")]
+    return (defect[:2] + good[:1]) or files[:3]
+
+
 def copy_gallery(
     vis_root: Path,
     out_dir: Path,
@@ -423,8 +439,8 @@ def copy_gallery(
     out_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, str]] = []
     for category in categories:
-        picks = GALLERY_PICKS.get(category, [])
         src_dir = vis_root / category
+        picks = _gallery_picks(src_dir, category)
         for name in picks:
             src = src_dir / name
             if not src.exists():
@@ -445,7 +461,9 @@ def copy_gallery(
 def plot_auroc_bars(rows: list[dict[str, Any]], out_path: Path) -> None:
     plt = _setup_matplotlib(out_path.parent)
     categories = sorted({r["category"] for r in rows})
-    backbones = ["dinov3", "efficientnet"]
+    backbones = [b for b in DEFAULT_BACKBONES if any(r.get("backbone") == b for r in rows)]
+    if not backbones:
+        backbones = list(DEFAULT_BACKBONES)
     metrics = ["image_auroc", "pixel_auroc", "pro"]
     titles = ["Image AUROC", "Pixel AUROC", "PRO"]
 
@@ -721,6 +739,14 @@ def render_html(manifest: dict[str, Any]) -> str:
             )
         return "\n".join(blocks)
 
+    def curves_html() -> str:
+        parts: list[str] = []
+        for cat in manifest.get("categories", []):
+            src = charts.get(f"curves_{cat}", "")
+            if src:
+                parts.append(f'<img src="{src}" alt="{cat} curves" style="margin-top:1rem"/>')
+        return "\n".join(parts) or "<p>No curve charts.</p>"
+
     def stage_rows_html() -> str:
         lines = []
         for s in ("preprocess", "infer", "score", "segment"):
@@ -803,8 +829,8 @@ def render_html(manifest: dict[str, Any]) -> str:
 </head>
 <body>
   <header>
-    <h1>PoC2 — Fair Latency Dashboard</h1>
-    <p>同一計時窗口：已載入影像 → preprocess → infer → score → segment（不含 disk I/O / 模型載入）</p>
+    <h1>PoC2 — Few-shot AOI</h1>
+    <p>少量良品建庫，對陌生同類物件輸出 OK/NG、heatmap 與 mask。下方含 latency 與 Python / C++ 對齊。</p>
   </header>
   <main>
     <section>
@@ -850,8 +876,7 @@ def render_html(manifest: dict[str, Any]) -> str:
 
     <section>
       <h2>Overkill / Underkill 曲線</h2>
-      <img src="{charts.get('curves_metal_nut', '')}" alt="metal_nut curves"/>
-      <img src="{charts.get('curves_screw', '')}" alt="screw curves" style="margin-top:1rem"/>
+      {curves_html()}
     </section>
 
     <section>
@@ -1032,8 +1057,7 @@ def build_demo_pack(
         "gallery": gallery,
         "charts": {
             "auroc_bars": "assets/charts/auroc_bars.png",
-            "curves_metal_nut": curve_chart_paths.get("metal_nut", ""),
-            "curves_screw": curve_chart_paths.get("screw", ""),
+            **{f"curves_{cat}": path for cat, path in curve_chart_paths.items()},
             "latency_overview": "assets/charts/latency_overview.png",
             "stage_breakdown": "assets/charts/stage_breakdown.png",
             "cpp_breakdown": "assets/charts/cpp_breakdown.png" if cpp_bd else "",

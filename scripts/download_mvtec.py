@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download MVTec AD archive from Hugging Face and extract selected categories."""
+"""Optional: download the public MVTec AD archive for pipeline regression tests."""
 
 from __future__ import annotations
 
@@ -119,8 +119,8 @@ def main(
     if not keep_archive:
         shutil.rmtree(cache_dir, ignore_errors=True)
 
-    click.echo(f"MVTec AD ready under {out_dir}")
-    click.echo("Next: python scripts/build_bank.py --category metal_nut")
+    click.echo(f"Public MVTec AD extract ready under {out_dir}")
+    click.echo("Next: python scripts/build_bank.py --dataset mvtec --category metal_nut")
 
 
 if __name__ == "__main__":

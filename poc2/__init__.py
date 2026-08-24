@@ -1,4 +1,4 @@
-"""PoC2: Patch-level anomaly detection + C++ ONNX deployment."""
+"""PoC2: few-shot patch AOI + C++ ONNX deployment."""
 
 from .bank import BankMeta, MemoryBank
 from .constants import GRID, IMAGE_SIZE, MODEL_ID, MODEL_KEY, PATCH_SIZE

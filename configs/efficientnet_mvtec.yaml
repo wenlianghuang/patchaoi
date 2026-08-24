@@ -1,4 +1,5 @@
-# EfficientNet-B0 + MVTec — speed baseline (Phase 1D)
+# Appendix: EfficientNet-B0 on the public MVTec AD split.
+# Prefer configs/efficientnet.yaml for custom / few-shot AOI.
 model_key: efficientnet_b0
 image_size: 384
 grid: 24

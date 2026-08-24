@@ -19,7 +19,8 @@ if str(ROOT) not in sys.path:
 
 from poc2.backbone.factory import backbone_slug, describe_backbone, load_backbone  # noqa: E402
 from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.io import load_rgb, mvtec_layout  # noqa: E402
+from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET  # noqa: E402
+from poc2.io import dataset_layout, first_image, load_rgb  # noqa: E402
 from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
 
 
@@ -31,13 +32,13 @@ from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
     default=("dinov3", "efficientnet"),
     show_default=True,
 )
-@click.option("--category", type=str, default="metal_nut", show_default=True)
+@click.option("--category", type=str, default=DEFAULT_CATEGORY, show_default=True)
 @click.option(
     "--dataset",
     type=str,
-    default="mvtec",
+    default=DEFAULT_DATASET,
     show_default=True,
-    help="Dataset name under data/, e.g. mvtec or custom",
+    help="Dataset name under data/, e.g. custom or mvtec",
 )
 @click.option(
     "--data-root",
@@ -68,8 +69,9 @@ def main(
 ) -> None:
     if data_root is None:
         data_root = ROOT / "data" / dataset
-    layout = mvtec_layout(data_root, category)
-    sample_path = next(iter(sorted(layout.test_good.glob("*.png"))))
+    layout = dataset_layout(data_root, category)
+    sample_dir = layout.test_good if layout.test_good.is_dir() else layout.train_good
+    sample_path = first_image(sample_dir)
     image = load_rgb(sample_path)
     cfg = PreprocessConfig(image_size=image_size)
 

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 1B: visualize heatmap + segmentation on MVTec test images."""
+"""Batch-visualize heatmap + mask on a category test set.
+
+Prefer ``scripts/visualize.py``; this file stays as a stable entry point.
+"""
 
 from __future__ import annotations
 
@@ -19,8 +22,9 @@ if str(ROOT) not in sys.path:
 from poc2.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
 from poc2.bank import MemoryBank  # noqa: E402
 from poc2.constants import IMAGE_SIZE  # noqa: E402
+from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
 from poc2.infer import infer_one  # noqa: E402
-from poc2.io import IMAGE_EXTS, list_images, load_rgb, mvtec_layout  # noqa: E402
+from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
 from poc2.segment import mask_area_ratio  # noqa: E402
 from poc2.vis import make_triptych, save_triptych  # noqa: E402
 
@@ -53,13 +57,13 @@ def _sample_paths(paths: list[Path], n: int, seed: int) -> list[Path]:
 
 
 @click.command()
-@click.option("--category", type=str, required=True)
+@click.option("--category", type=str, default=DEFAULT_CATEGORY, show_default=True)
 @click.option(
     "--dataset",
     type=str,
-    default="mvtec",
+    default=DEFAULT_DATASET,
     show_default=True,
-    help="Dataset name under data/, e.g. mvtec or custom",
+    help="Dataset name under data/, e.g. custom or mvtec",
 )
 @click.option(
     "--bank-dir",
@@ -77,7 +81,7 @@ def _sample_paths(paths: list[Path], n: int, seed: int) -> list[Path]:
     "--config",
     "config_path",
     type=click.Path(path_type=Path),
-    default=ROOT / "configs" / "dinov3_mvtec.yaml",
+    default=default_config_path(),
     show_default=True,
 )
 @click.option("--image-size", type=int, default=None)
@@ -128,7 +132,7 @@ def main(
 
     if data_root is None:
         data_root = ROOT / "data" / dataset
-    layout = mvtec_layout(data_root, category)
+    layout = dataset_layout(data_root, category)
     if out_dir is None:
         out_dir = ROOT / "outputs" / "phase1" / "vis" / category
     out_dir = Path(out_dir)

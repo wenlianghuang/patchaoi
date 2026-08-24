@@ -1,4 +1,8 @@
-"""Image I/O and dataset folder helpers (MVTec-compatible layout)."""
+"""Image I/O and dataset folder helpers.
+
+Layout is ``<root>/<category>/{train,test,ground_truth}/…`` — the same
+convention used by MVTec AD, so public sets and custom AOI folders share code.
+"""
 
 from __future__ import annotations
 
@@ -118,8 +122,8 @@ def resolve_mvtec_root(data_root: Path) -> Path:
         if candidate.is_dir() and any((candidate / cat).is_dir() for cat in MVTec_CATEGORIES):
             return candidate
     raise FileNotFoundError(
-        f"No MVTec AD categories found under {data_root}. "
-        "Run: python scripts/download_mvtec.py"
+        f"No public MVTec AD categories found under {data_root}. "
+        "For custom data use data/custom/<category>/, or run: python scripts/download_mvtec.py"
     )
 
 
@@ -135,11 +139,15 @@ def mvtec_layout(data_root: Path, category: str) -> DatasetLayout:
 
 
 @dataclass(frozen=True)
-class MvtecTestSample:
+class TestSample:
     path: Path
     label: int  # 0 = good, 1 = defect
     defect_type: str
     gt_mask_path: Path | None = None
+
+
+# Backward-compatible alias.
+MvtecTestSample = TestSample
 
 
 def gt_mask_path(layout: MvtecLayout, defect_type: str, image_path: Path) -> Path:
@@ -155,9 +163,9 @@ def load_gt_mask(path: Path, size: int) -> np.ndarray:
     return (arr > 0).astype(np.uint8)
 
 
-def iter_mvtec_test(layout: MvtecLayout) -> list[MvtecTestSample]:
+def iter_test(layout: MvtecLayout) -> list[TestSample]:
     """All test images with labels and optional GT mask paths."""
-    samples: list[MvtecTestSample] = []
+    samples: list[TestSample] = []
     for sub in sorted(layout.test_root.iterdir()):
         if not sub.is_dir():
             continue
@@ -172,7 +180,7 @@ def iter_mvtec_test(layout: MvtecLayout) -> list[MvtecTestSample]:
             if gt is not None and not gt.exists():
                 gt = None
             samples.append(
-                MvtecTestSample(
+                TestSample(
                     path=path,
                     label=0 if is_good else 1,
                     defect_type=defect_type,
@@ -180,5 +188,12 @@ def iter_mvtec_test(layout: MvtecLayout) -> list[MvtecTestSample]:
                 )
             )
     if not samples:
-        raise FileNotFoundError(f"No MVTec test samples under {layout.test_root}")
+        raise FileNotFoundError(f"No test images under {layout.test_root}")
     return samples
+
+
+iter_mvtec_test = iter_test
+
+
+def first_image(path: Path) -> Path:
+    return list_images(path)[0]

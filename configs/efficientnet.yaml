@@ -1,0 +1,16 @@
+# EfficientNet-B0 — speed baseline (same bank + detect pipeline)
+model_key: efficientnet_b0
+image_size: 384
+grid: 24
+
+backbone: efficientnet
+categories:
+  - medicine
+
+coreset:
+  target_size: 2048
+  seed: 42
+
+score:
+  mode: max
+  threshold_fpr: 0.05

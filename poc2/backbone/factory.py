@@ -46,8 +46,8 @@ def backbone_slug(name: str) -> str:
 def default_config_path(name: str) -> str:
     slug = backbone_slug(name)
     if slug == "efficientnet":
-        return "configs/efficientnet_mvtec.yaml"
-    return "configs/dinov3_mvtec.yaml"
+        return "configs/efficientnet.yaml"
+    return "configs/dinov3.yaml"
 
 
 def model_param_bytes(model: nn.Module) -> int:

@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from poc2.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
 from poc2.bank import MemoryBank  # noqa: E402
 from poc2.constants import IMAGE_SIZE  # noqa: E402
+from poc2.defaults import default_align_image, default_bank_dir  # noqa: E402
 from poc2.infer import infer_one  # noqa: E402
 from poc2.io import load_rgb  # noqa: E402
 from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
@@ -32,7 +33,12 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 
 
 @click.command()
-@click.option("--image", type=click.Path(path_type=Path, exists=True), required=True)
+@click.option(
+    "--image",
+    type=click.Path(path_type=Path),
+    default=default_align_image(),
+    show_default=True,
+)
 @click.option(
     "--onnx",
     type=click.Path(path_type=Path),
@@ -42,7 +48,7 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 @click.option(
     "--bank-dir",
     type=click.Path(path_type=Path),
-    default=ROOT / "outputs" / "phase1" / "bank" / "dinov3_metal_nut",
+    default=default_bank_dir(),
     show_default=True,
 )
 @click.option(
@@ -70,6 +76,11 @@ def main(
     max_score_diff: float,
     local_files_only: bool,
 ) -> None:
+    image = Path(image)
+    if not image.is_file():
+        raise click.ClickException(f"Missing align image: {image}")
+    if not (Path(bank_dir) / "bank.npz").exists():
+        raise click.ClickException(f"Missing bank: {Path(bank_dir) / 'bank.npz'}")
     if not onnx.exists():
         raise click.ClickException(f"Missing ONNX: {onnx}")
     if not cpp_bin.exists():

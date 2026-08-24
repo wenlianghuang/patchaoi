@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Phase 1A: build Normal Memory Bank from train/good with Coreset sampling.
+"""Build a Normal Memory Bank from train/good with Coreset sampling.
 
-Dataset root is ``data/<dataset>/`` (default ``data/mvtec``). Custom data
-belongs under ``data/custom/<category>/``, not ``data/mvtec``.
-
+Dataset root is ``data/<dataset>/`` (default ``data/custom``).
 Outputs under outputs/phase1/bank/<backbone>_<category>/:
   bank.npz, meta.json, vectors.bin, build_report.json
 """
@@ -27,6 +25,7 @@ from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
 from poc2.bank import BankMeta, MemoryBank  # noqa: E402
 from poc2.constants import IMAGE_SIZE, PATCH_SIZE  # noqa: E402
 from poc2.coreset import coreset_sampling  # noqa: E402
+from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
 from poc2.embed import extract_patch_embeddings  # noqa: E402
 from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
 from poc2.score import calibrate_threshold, image_score  # noqa: E402
@@ -50,15 +49,16 @@ def _flatten_embeddings(embeddings: np.ndarray) -> np.ndarray:
 @click.option(
     "--category",
     type=str,
-    required=True,
-    help="Category folder name, e.g. metal_nut, screw, or medicine",
+    default=DEFAULT_CATEGORY,
+    show_default=True,
+    help="Category folder name, e.g. medicine",
 )
 @click.option(
     "--dataset",
     type=str,
-    default="mvtec",
+    default=DEFAULT_DATASET,
     show_default=True,
-    help="Dataset name under data/, e.g. mvtec or custom",
+    help="Dataset name under data/, e.g. custom or mvtec",
 )
 @click.option(
     "--data-root",
@@ -117,7 +117,7 @@ def main(
 ) -> None:
     slug = backbone_slug(backbone)
     if config_path is None:
-        config_path = ROOT / ("configs/efficientnet_mvtec.yaml" if slug == "efficientnet" else "configs/dinov3_mvtec.yaml")
+        config_path = default_config_path(slug)
     cfg = _load_config(config_path if config_path.exists() else None)
     image_size = image_size or int(cfg.get("image_size", IMAGE_SIZE))
     coreset_size = coreset_size or int(cfg.get("coreset", {}).get("target_size", 2048))

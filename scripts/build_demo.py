@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from poc2.defaults import DEFAULT_CATEGORY, default_align_image, default_bank_dir  # noqa: E402
 from poc2.demo import build_demo_pack  # noqa: E402
 
 
@@ -68,13 +69,13 @@ from poc2.demo import build_demo_pack  # noqa: E402
 @click.option(
     "--bank-dir",
     type=click.Path(path_type=Path),
-    default=ROOT / "outputs" / "phase1" / "bank" / "dinov3_metal_nut",
+    default=default_bank_dir(),
     show_default=True,
 )
 @click.option(
     "--align-image",
     type=click.Path(path_type=Path),
-    default=ROOT / "data" / "mvtec" / "metal_nut" / "test" / "scratch" / "000.png",
+    default=default_align_image(),
     show_default=True,
 )
 @click.option(
@@ -91,9 +92,9 @@ from poc2.demo import build_demo_pack  # noqa: E402
 )
 @click.option(
     "--categories",
-    default="metal_nut,screw",
+    default=DEFAULT_CATEGORY,
     show_default=True,
-    help="Comma-separated MVTec categories for charts/gallery",
+    help="Comma-separated categories for charts/gallery",
 )
 @click.option(
     "--skip-cpp-benchmark/--run-cpp-benchmark",

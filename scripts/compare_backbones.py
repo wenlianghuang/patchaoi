@@ -30,9 +30,9 @@ def _load_metrics(metrics_dir: Path, backbone: str, category: str) -> dict | Non
 @click.command()
 @click.option(
     "--categories",
-    default="metal_nut,screw",
+    default="medicine",
     show_default=True,
-    help="Comma-separated MVTec categories",
+    help="Comma-separated categories",
 )
 @click.option(
     "--metrics-dir",
@@ -90,7 +90,7 @@ def main(
             )
 
     if not rows:
-        raise click.ClickException("No metrics found. Run build_bank + eval_mvtec for both backbones.")
+        raise click.ClickException("No metrics found. Run build_bank + evaluate for the requested categories.")
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

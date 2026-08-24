@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 1C: MVTec evaluation — Image/Pixel AUROC, PRO, threshold curves."""
+"""Evaluate a labeled test set — Image/Pixel AUROC, PRO, threshold curves.
+
+Prefer ``scripts/evaluate.py``; this file stays as a stable entry point.
+"""
 
 from __future__ import annotations
 
@@ -21,13 +24,9 @@ if str(ROOT) not in sys.path:
 from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
 from poc2.bank import MemoryBank  # noqa: E402
 from poc2.constants import IMAGE_SIZE  # noqa: E402
+from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
 from poc2.embed import extract_patch_embeddings  # noqa: E402
-from poc2.io import (  # noqa: E402
-    iter_mvtec_test,
-    load_gt_mask,
-    load_rgb,
-    mvtec_layout,
-)
+from poc2.io import dataset_layout, iter_test, load_gt_mask, load_rgb  # noqa: E402
 from poc2.metrics import (  # noqa: E402
     compute_pro,
     curve_to_records,
@@ -51,7 +50,7 @@ def _group_by_batch(samples, batch_size: int):
 
 
 @click.command()
-@click.option("--category", type=str, required=True)
+@click.option("--category", type=str, default=DEFAULT_CATEGORY, show_default=True)
 @click.option(
     "--backbone",
     type=click.Choice(["dinov3", "efficientnet"]),
@@ -61,9 +60,9 @@ def _group_by_batch(samples, batch_size: int):
 @click.option(
     "--dataset",
     type=str,
-    default="mvtec",
+    default=DEFAULT_DATASET,
     show_default=True,
-    help="Dataset name under data/, e.g. mvtec or custom",
+    help="Dataset name under data/, e.g. custom or mvtec",
 )
 @click.option(
     "--bank-dir",
@@ -109,7 +108,7 @@ def main(
 ) -> None:
     slug = backbone_slug(backbone)
     if config_path is None:
-        config_path = ROOT / ("configs/efficientnet_mvtec.yaml" if slug == "efficientnet" else "configs/dinov3_mvtec.yaml")
+        config_path = default_config_path(slug)
     cfg = _load_config(config_path if config_path.exists() else None)
     image_size = image_size or int(cfg.get("image_size", IMAGE_SIZE))
 
@@ -127,8 +126,8 @@ def main(
 
     if data_root is None:
         data_root = ROOT / "data" / dataset
-    layout = mvtec_layout(data_root, category)
-    samples = iter_mvtec_test(layout)
+    layout = dataset_layout(data_root, category)
+    samples = iter_test(layout)
     bank = MemoryBank.load_npz(npz_path)
     model = load_backbone(
         backbone,
