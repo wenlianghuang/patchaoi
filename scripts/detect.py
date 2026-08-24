@@ -11,6 +11,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _venv  # noqa: E402, F401
+
 import click
 import numpy as np
 import yaml
@@ -110,7 +113,7 @@ def main(
         npz_path = resolve_bank_npz(bank_path)
     except FileNotFoundError as exc:
         raise click.ClickException(
-            f"{exc}. Build first: python scripts/build_bank.py --category {category}"
+            f"{exc}. Build first: python3 scripts/build_bank.py --category {category}"
         ) from exc
 
     bank = MemoryBank.load_npz(npz_path)

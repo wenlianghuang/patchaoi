@@ -1,5 +1,6 @@
 #include "patchaoi/pipeline.hpp"
 
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -87,31 +88,40 @@ int main(int argc, char** argv) {
     config.use_gpu = use_gpu;
     config.shape.enabled = use_shape;
 
-    patchaoi::Pipeline pipeline(config);
-    const auto result = pipeline.run(image);
+    try {
+        patchaoi::Pipeline pipeline(config);
+        const auto result = pipeline.run(image);
 
-    std::cout << "score=" << result.image_score
-              << " threshold=" << result.threshold
-              << " is_ng=" << (result.is_ng ? "NG" : "OK");
-    if (use_shape) {
-        std::cout << " shape_ng=" << (result.shape_ng ? "NG" : "OK")
-                  << " shape=" << result.shape_reason;
-    }
-    std::cout << " total_ms=" << result.total_ms << "\n";
+        std::cout << "score=" << result.image_score
+                  << " threshold=" << result.threshold
+                  << " is_ng=" << (result.is_ng ? "NG" : "OK");
+        if (use_shape) {
+            std::cout << " shape_ng=" << (result.shape_ng ? "NG" : "OK")
+                      << " shape=" << result.shape_reason;
+        }
+        std::cout << " total_ms=" << result.total_ms << "\n";
 
-    if (!json_out.empty()) {
-        write_json(json_out, result, image, use_shape);
-        std::cout << "Wrote " << json_out << "\n";
-    }
+        if (!json_out.empty()) {
+            std::filesystem::path json_path(json_out);
+            if (json_path.has_parent_path()) {
+                std::filesystem::create_directories(json_path.parent_path());
+            }
+            write_json(json_out, result, image, use_shape);
+            std::cout << "Wrote " << json_out << "\n";
+        }
 
-    if (!out_dir.empty()) {
-        std::filesystem::create_directories(out_dir);
-        cv::Mat heat;
-        cv::normalize(result.anomaly_map_up, heat, 0, 255, cv::NORM_MINMAX, CV_8UC1);
-        cv::applyColorMap(heat, heat, cv::COLORMAP_JET);
-        cv::imwrite(out_dir + "/heatmap.png", heat);
-        cv::imwrite(out_dir + "/mask.png", result.pred_mask);
-        std::cout << "Wrote visuals → " << out_dir << "\n";
+        if (!out_dir.empty()) {
+            std::filesystem::create_directories(out_dir);
+            cv::Mat heat;
+            cv::normalize(result.anomaly_map_up, heat, 0, 255, cv::NORM_MINMAX, CV_8UC1);
+            cv::applyColorMap(heat, heat, cv::COLORMAP_JET);
+            cv::imwrite(out_dir + "/heatmap.png", heat);
+            cv::imwrite(out_dir + "/mask.png", result.pred_mask);
+            std::cout << "Wrote visuals → " << out_dir << "\n";
+        }
+    } catch (const std::exception& exc) {
+        std::cerr << "patchaoi_infer failed: " << exc.what() << "\n";
+        return 1;
     }
 
     return 0;

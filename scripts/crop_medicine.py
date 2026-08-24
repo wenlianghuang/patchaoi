@@ -9,7 +9,11 @@ and the crop is padded to square so 384×384 resize does not squash the oval.
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _venv  # noqa: E402, F401
 
 import click
 import cv2

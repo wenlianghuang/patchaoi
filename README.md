@@ -20,9 +20,10 @@ train/good（少量良品）
 ```bash
 cd /Volumes/T7_SSD/patchaoi
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+.venv/bin/python3 -m pip install -r requirements.txt
 ```
+
+macOS 沒有 `python` 這個指令，請用 `python3`。腳本會自動改用 `.venv`，不必每次 `activate`。
 
 資料放成：
 
@@ -34,21 +35,21 @@ data/custom/<物件>/
   ground_truth/<瑕疵名>/<stem>_mask.png   # 可選；沒有也能 detect
 ```
 
-範例已在 `data/custom/medicine/`（`train/good` 48 張，`test/good` 13 張，`test/scratch` 4 張）。
+範例已在 `data/custom/medicine/`（`train/good` 53 張，`test/good` 10 張，`test/marker` 5 張，`test/missing` 1 張）。
 
 ```bash
 # 建庫（預設 custom / medicine）
-python scripts/build_bank.py 
+python3 scripts/build_bank.py
 
 # 對陌生圖或資料夾檢測
-python scripts/detect.py --input data/custom/medicine/test/scratch 
-# or 
-python scripts/detect.py --input data/custom/xxxx/test
-python scripts/detect.py --input /path/to/new_photo.jpeg
+python3 scripts/detect.py --input data/custom/medicine/test/missing
+# or
+python3 scripts/detect.py --input data/custom/medicine/test/marker
+python3 scripts/detect.py --input /path/to/new_photo.jpeg
 
 # 有整理好的 test 集時：三聯圖 + 整批指標
-python scripts/visualize.py
-python scripts/evaluate.py
+python3 scripts/visualize.py
+python3 scripts/evaluate.py
 ```
 
 `detect` 輸出在 `outputs/detect/medicine/`：
@@ -60,8 +61,8 @@ python scripts/evaluate.py
 換一個物件：複製同一套資料夾，然後：
 
 ```bash
-python scripts/build_bank.py --category my_part
-python scripts/detect.py --category my_part --input /path/to/unseen/
+python3 scripts/build_bank.py --category my_part
+python3 scripts/detect.py --category my_part --input /path/to/unseen/
 ```
 
 ---
@@ -89,14 +90,14 @@ python scripts/detect.py --category my_part --input /path/to/unseen/
 
 | 項目 | 值 |
 |------|-----|
-| train good | 48 |
-| test | 17（13 good + 4 scratch） |
-| Image AUROC | 0.75 |
-| Pixel AUROC | 0.85 |
-| PRO | 0.68 |
-| @ bank threshold | FPR ≈ 0.08、FNR = 0.50 |
+| train good | 53 |
+| test | 16（10 good + 5 marker + 1 missing） |
+| Image AUROC | 0.98 |
+| Pixel AUROC | —（這批沒有 pixel GT） |
+| PRO | — |
+| @ bank threshold | FPR ≈ 0.10、FNR = 0 |
 
-樣本很少，數字只代表方向：細刮傷與良品分數會重疊。看位置請開 `outputs/phase1/vis/medicine/`。
+樣本很少，數字只代表方向。看位置請開 `outputs/phase1/vis/medicine/`。
 
 建庫參數（`configs/dinov3.yaml`）：coreset 2048、seed 42、FPR 0.05。
 
@@ -117,7 +118,7 @@ python scripts/detect.py --category my_part --input /path/to/unseen/
 驗收（對齊 `AOI_Example.aoi.backbone.Dinov3Backbone`）：
 
 ```bash
-python scripts/verify_contract.py \
+python3 scripts/verify_contract.py \
   --image /Volumes/T7_SSD/AOI_Example/IMG_0982.jpg \
   --out outputs/phase0/contract_report.json
 ```
@@ -149,34 +150,38 @@ patchaoi/
 
 ## C++ 部署
 
+需要 Homebrew：`cmake`、`opencv`、`onnxruntime`（C++ headers）。ONNX Runtime 的 `.dylib` 用專案 `.venv` 裡 pip 裝的那份。
+
 ```bash
-python scripts/export_onnx.py
-cd cpp && mkdir -p build && cd build
-cmake .. && cmake --build . -j4
+brew install cmake opencv onnxruntime   # 若尚未安裝
 
-./patchaoi_infer \
-  --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
-  --bank ../../outputs/phase1/bank/dinov3_medicine \
-  --image ../../data/custom/medicine/test/scratch/IMG_1240.jpeg \
-  --out ../../outputs/phase2/vis/medicine_scratch \
-  --json ../../outputs/phase2/vis/medicine_scratch/result.json
+python3 scripts/export_onnx.py          # 已有 outputs/phase2/*.onnx 可跳過
+cmake -S cpp -B cpp/build
+cmake --build cpp/build -j4
 
-# Ellipse / missing-corner rule (same as patchaoi/shape.py). Default off.
-./patchaoi_infer \
-  --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
-  --bank ../../outputs/phase1/bank/dinov3_medicine \
-  --image ../../data/custom/medicine/test/missing/IMG_1395.jpeg \
+./cpp/build/patchaoi_infer \
+  --onnx outputs/phase2/dinov3_vits16_384.onnx \
+  --bank outputs/phase1/bank/dinov3_medicine \
+  --image "data/custom/medicine/test/marker/IMG_1391 copy.jpeg" \
+  --out outputs/phase2/vis/medicine_marker \
+  --json outputs/phase2/vis/medicine_marker/result.json
+
+# Ellipse / missing-corner rule（與 patchaoi/shape.py 相同；預設關閉）
+./cpp/build/patchaoi_infer \
+  --onnx outputs/phase2/dinov3_vits16_384.onnx \
+  --bank outputs/phase1/bank/dinov3_medicine \
+  --image data/custom/medicine/test/missing/IMG_1395.jpeg \
   --shape \
-  --out ../../outputs/phase2/vis/medicine_chip \
-  --json ../../outputs/phase2/vis/medicine_chip/result.json
+  --out outputs/phase2/vis/medicine_chip \
+  --json outputs/phase2/vis/medicine_chip/result.json
 
-python scripts/verify_cpp_align.py
-python scripts/verify_cpp_align.py \
+python3 scripts/verify_cpp_align.py
+python3 scripts/verify_cpp_align.py \
   --shape \
   --image data/custom/medicine/test/missing/IMG_1395.jpeg
 ```
 
-本機對齊（歷史紀錄，metal_nut/scratch/000.png）：score diff **0.00168**，OK/NG 一致。C++ P50 約 **1017 ms**，瓶頸在 naive GEMM；換 BLAS 後應重測。
+本機對齊（medicine / marker）：score diff **0.00034**，OK/NG 一致。缺角圖加 `--shape` 時 score diff **0.00152**，shape NG 一致。C++ P50 約 **1017 ms**（歷史 metal_nut 紀錄），瓶頸在 naive GEMM；換 BLAS 後應重測。
 
 明確不做：TensorRT、FAISS、多尺度特徵。
 
@@ -185,7 +190,7 @@ python scripts/verify_cpp_align.py \
 ## Demo 看板
 
 ```bash
-python scripts/build_demo.py
+python3 scripts/build_demo.py
 open outputs/phase3/index.html
 ```
 
@@ -208,10 +213,10 @@ open outputs/phase3/index.html
 對照 backbone（可選）：
 
 ```bash
-python scripts/build_bank.py --backbone efficientnet
-python scripts/evaluate.py --backbone efficientnet
-python scripts/benchmark_python.py
-python scripts/compare_backbones.py
+python3 scripts/build_bank.py --backbone efficientnet
+python3 scripts/evaluate.py --backbone efficientnet
+python3 scripts/benchmark_python.py
+python3 scripts/compare_backbones.py
 ```
 
 ---
@@ -221,10 +226,10 @@ python scripts/compare_backbones.py
 開發時用 `metal_nut` / `screw` 鎖管線與 C++ pack。**不是**要檢的產品。舊腳本名 `vis_mvtec.py` / `eval_mvtec.py` 仍可用，請顯式帶 `--dataset mvtec`（現在預設是 `custom`）。
 
 ```bash
-python scripts/download_mvtec.py --category metal_nut --category screw
-python scripts/build_bank.py --dataset mvtec --category metal_nut
-python scripts/visualize.py --dataset mvtec --category metal_nut
-python scripts/evaluate.py --dataset mvtec --category metal_nut
+python3 scripts/download_mvtec.py --category metal_nut --category screw
+python3 scripts/build_bank.py --dataset mvtec --category metal_nut
+python3 scripts/visualize.py --dataset mvtec --category metal_nut
+python3 scripts/evaluate.py --dataset mvtec --category metal_nut
 ```
 
 當時 DINOv3、coreset=2048：`metal_nut` Image AUROC 1.00 / FNR 0；`screw` Image AUROC 0.83 / FNR 0.37。細紋理與 manipulation 會和良品重疊——medicine 目前也偏這類，不是「換資料集就會自動變 metal_nut」。

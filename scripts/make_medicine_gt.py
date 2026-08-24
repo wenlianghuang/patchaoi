@@ -7,7 +7,11 @@ to the raw pixel grid used by patchaoi.io.load_rgb (no EXIF transpose).
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _venv  # noqa: E402, F401
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps

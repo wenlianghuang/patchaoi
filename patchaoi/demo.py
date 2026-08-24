@@ -32,7 +32,7 @@ DEFAULT_CATEGORIES = (DEFAULT_CATEGORY,)
 DEFAULT_BACKBONES = ("dinov3", "efficientnet")
 
 GALLERY_PICKS: dict[str, list[str]] = {
-    "medicine": ["scratch_IMG_1240.png", "scratch_IMG_1239.png", "good_IMG_1238.png"],
+    "medicine": ["missing_IMG_1395.png", "marker_IMG_1391 copy.png", "good_IMG_1385.png"],
     "metal_nut": ["scratch_000.png", "bent_002.png", "good_001.png"],
     "screw": ["scratch_head_003.png", "manipulated_front_000.png", "good_003.png"],
 }

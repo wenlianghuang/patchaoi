@@ -4,7 +4,11 @@
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _venv  # noqa: E402, F401
 
 import click
 
@@ -120,7 +124,7 @@ def main(
         shutil.rmtree(cache_dir, ignore_errors=True)
 
     click.echo(f"Public MVTec AD extract ready under {out_dir}")
-    click.echo("Next: python scripts/build_bank.py --dataset mvtec --category metal_nut")
+    click.echo("Next: python3 scripts/build_bank.py --dataset mvtec --category metal_nut")
 
 
 if __name__ == "__main__":

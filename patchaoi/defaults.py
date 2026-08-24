@@ -34,7 +34,8 @@ def default_config_path(backbone: str = DEFAULT_BACKBONE, *, root: Path = ROOT) 
 def default_align_image(*, root: Path = ROOT) -> Path:
     """Prefer a custom sample; fall back to the historical C++ align image."""
     candidates = (
-        root / "data" / "custom" / "medicine" / "test" / "scratch" / "IMG_1240.jpeg",
+        root / "data" / "custom" / "medicine" / "test" / "missing" / "IMG_1395.jpeg",
+        root / "data" / "custom" / "medicine" / "test" / "marker" / "IMG_1391 copy.jpeg",
         root / "data" / "mvtec" / "metal_nut" / "test" / "scratch" / "000.png",
     )
     for path in candidates:
