@@ -1,4 +1,4 @@
-#include "poc2/shape.hpp"
+#include "patchaoi/shape.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <opencv2/geometry.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace poc2 {
+namespace patchaoi {
 namespace {
 
 constexpr int kFillB = 128;
@@ -248,4 +248,4 @@ ShapeResult evaluate_ellipse_chip(const cv::Mat& bgr, const ShapeConfig& config)
     return out;
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

@@ -1,4 +1,4 @@
-# PoC2：Few-shot Patch AOI
+# PatchAOI：Few-shot Patch AOI
 
 少量良品建 **Memory Bank**，對沒見過的同類物件判斷 **有沒有瑕疵、瑕疵在哪**。  
 Python 負責日常建庫與檢測；C++ ONNX Runtime 是同一條管線的部署草稿。
@@ -18,7 +18,7 @@ train/good（少量良品）
 ## 快速開始
 
 ```bash
-cd /Volumes/T7_SSD/PoC2
+cd /Volumes/T7_SSD/patchaoi
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -81,7 +81,7 @@ python scripts/detect.py --category my_part --input /path/to/unseen/
 
 `evaluate.py` 額外算 Image/Pixel AUROC、PRO，方便比較算法，**不是**另一套產線判定。
 
-與 `AOI_Example` 是同一套檢測哲學；PoC2 多了 binary mask、整批指標、以及 C++ pack。
+與 `AOI_Example` 是同一套檢測哲學；PatchAOI 多了 binary mask、整批指標、以及 C++ pack。
 
 ---
 
@@ -129,8 +129,8 @@ flat cosine ≥ 0.999；本機紀錄已通過。
 ## 目錄
 
 ```text
-PoC2/
-├── poc2/                 # 算法與 I/O
+patchaoi/
+├── patchaoi/                 # 算法與 I/O
 ├── scripts/
 │   ├── build_bank.py     # 從 train/good 建庫
 │   ├── detect.py         # 對新圖 / 資料夾檢測
@@ -154,15 +154,15 @@ python scripts/export_onnx.py
 cd cpp && mkdir -p build && cd build
 cmake .. && cmake --build . -j4
 
-./poc2_infer \
+./patchaoi_infer \
   --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
   --bank ../../outputs/phase1/bank/dinov3_medicine \
   --image ../../data/custom/medicine/test/scratch/IMG_1240.jpeg \
   --out ../../outputs/phase2/vis/medicine_scratch \
   --json ../../outputs/phase2/vis/medicine_scratch/result.json
 
-# Ellipse / missing-corner rule (same as poc2/shape.py). Default off.
-./poc2_infer \
+# Ellipse / missing-corner rule (same as patchaoi/shape.py). Default off.
+./patchaoi_infer \
   --onnx ../../outputs/phase2/dinov3_vits16_384.onnx \
   --bank ../../outputs/phase1/bank/dinov3_medicine \
   --image ../../data/custom/medicine/test/missing/IMG_1395.jpeg \
@@ -202,7 +202,7 @@ open outputs/phase3/index.html
 | heatmap / mask | ✅ | upsample + threshold + morphology |
 | 整批指標 | ✅ | AUROC / PRO / FPR / FNR |
 | backbone 對照 | ✅ | DINOv3 vs EfficientNet-B0 |
-| C++ ONNX | ✅ | `poc2_infer` / `poc2_benchmark` |
+| C++ ONNX | ✅ | `patchaoi_infer` / `patchaoi_benchmark` |
 | Demo | ✅ | 離線 HTML 看板 |
 
 對照 backbone（可選）：

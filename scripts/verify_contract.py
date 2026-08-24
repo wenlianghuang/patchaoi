@@ -2,7 +2,7 @@
 """Phase 0 acceptance: lock tensor contract and verify backbone alignment.
 
 Checks:
-  1. PoC2 DINO wrapper vs AOI Dinov3Backbone → flat cosine >= min_cosine
+  1. PatchAOI DINO wrapper vs AOI Dinov3Backbone → flat cosine >= min_cosine
   2. Same image run twice → max |diff| == 0 (deterministic)
   3. Output shape == (1, 24, 24, 384)
 """
@@ -27,9 +27,9 @@ if str(ROOT) not in sys.path:
 if str(AOI_ROOT) not in sys.path:
     sys.path.insert(0, str(AOI_ROOT))
 
-from poc2.constants import GRID, IMAGE_SIZE, MODEL_ID, MODEL_KEY  # noqa: E402
-from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
-from poc2.backbone.dinov3 import describe_contract, load_vits16_wrapper  # noqa: E402
+from patchaoi.constants import GRID, IMAGE_SIZE, MODEL_ID, MODEL_KEY  # noqa: E402
+from patchaoi.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
+from patchaoi.backbone.dinov3 import describe_contract, load_vits16_wrapper  # noqa: E402
 
 EXPECTED_OUTPUT_SHAPE = (1, GRID, GRID, 384)
 DEFAULT_OUT = ROOT / "outputs" / "phase0" / "contract_report.json"
@@ -109,7 +109,7 @@ def main(
             "No --image given and no default sample found under AOI_Example/"
         )
 
-    click.echo(f"PoC2 Phase 0 — contract verification")
+    click.echo(f"PatchAOI Phase 0 — contract verification")
     click.echo(f"Model: {MODEL_KEY} ({model_path or MODEL_ID})")
     click.echo(f"image_size={image_size}, expected output={EXPECTED_OUTPUT_SHAPE}")
 

@@ -3,9 +3,9 @@
 #include <opencv2/core.hpp>
 #include <string>
 
-namespace poc2 {
+namespace patchaoi {
 
-// Ellipse / missing-corner rule. Opt-in; same numbers as poc2/shape.py.
+// Ellipse / missing-corner rule. Opt-in; same numbers as patchaoi/shape.py.
 struct ShapeConfig {
     bool enabled = false;
     float expected_ar = 2.12f;
@@ -28,4 +28,4 @@ struct ShapeResult {
 // return is_ng=false with reason "not_cropped" / "no_contour".
 ShapeResult evaluate_ellipse_chip(const cv::Mat& bgr, const ShapeConfig& config);
 
-}  // namespace poc2
+}  // namespace patchaoi

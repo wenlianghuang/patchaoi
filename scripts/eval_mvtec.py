@@ -21,22 +21,22 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
-from poc2.bank import MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
-from poc2.embed import extract_patch_embeddings  # noqa: E402
-from poc2.io import dataset_layout, iter_test, load_gt_mask, load_rgb  # noqa: E402
-from poc2.metrics import (  # noqa: E402
+from patchaoi.backbone.factory import backbone_slug, load_backbone  # noqa: E402
+from patchaoi.bank import MemoryBank  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE  # noqa: E402
+from patchaoi.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
+from patchaoi.embed import extract_patch_embeddings  # noqa: E402
+from patchaoi.io import dataset_layout, iter_test, load_gt_mask, load_rgb  # noqa: E402
+from patchaoi.metrics import (  # noqa: E402
     compute_pro,
     curve_to_records,
     image_auroc,
     pixel_auroc,
     threshold_curve_image,
 )
-from poc2.score import image_score  # noqa: E402
-from poc2.segment import upsample_anomaly_map  # noqa: E402
-from poc2.shape import evaluate_ellipse_chip, shape_config_from_yaml  # noqa: E402
+from patchaoi.score import image_score  # noqa: E402
+from patchaoi.segment import upsample_anomaly_map  # noqa: E402
+from patchaoi.shape import evaluate_ellipse_chip, shape_config_from_yaml  # noqa: E402
 
 
 def _load_config(config_path: Path | None) -> dict:

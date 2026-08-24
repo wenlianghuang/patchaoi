@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(poc2_cpp LANGUAGES CXX)
+project(patchaoi LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,7 @@ endif()
 set(CMAKE_BUILD_RPATH "${ONNXRUNTIME_STAGE_DIR}")
 set(CMAKE_INSTALL_RPATH "${ONNXRUNTIME_STAGE_DIR}")
 
-add_library(poc2_core
+add_library(patchaoi_core
     src/preprocess.cpp
     src/memory_bank.cpp
     src/ort_runner.cpp
@@ -38,17 +38,17 @@ add_library(poc2_core
     src/shape.cpp
     src/pipeline.cpp
 )
-target_include_directories(poc2_core PUBLIC
+target_include_directories(patchaoi_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${ONNXRUNTIME_INCLUDE}
 )
-target_link_libraries(poc2_core PUBLIC ${OpenCV_LIBS} ${ONNXRUNTIME_LIB})
+target_link_libraries(patchaoi_core PUBLIC ${OpenCV_LIBS} ${ONNXRUNTIME_LIB})
 if(APPLE)
-    target_link_libraries(poc2_core PUBLIC "-framework Accelerate")
+    target_link_libraries(patchaoi_core PUBLIC "-framework Accelerate")
 endif()
 
-add_executable(poc2_infer src/main_infer.cpp)
-target_link_libraries(poc2_infer PRIVATE poc2_core)
+add_executable(patchaoi_infer src/main_infer.cpp)
+target_link_libraries(patchaoi_infer PRIVATE patchaoi_core)
 
-add_executable(poc2_benchmark src/main_benchmark.cpp)
-target_link_libraries(poc2_benchmark PRIVATE poc2_core)
+add_executable(patchaoi_benchmark src/main_benchmark.cpp)
+target_link_libraries(patchaoi_benchmark PRIVATE patchaoi_core)

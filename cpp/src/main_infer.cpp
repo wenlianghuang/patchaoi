@@ -1,4 +1,4 @@
-#include "poc2/pipeline.hpp"
+#include "patchaoi/pipeline.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -11,8 +11,8 @@ namespace {
 
 void print_usage() {
     std::cerr
-        << "Usage: poc2_infer --onnx MODEL.onnx --bank BANK_DIR --image IMG [--gpu] [--shape] [--out DIR]\n"
-        << "       poc2_infer ... --json OUT.json\n";
+        << "Usage: patchaoi_infer --onnx MODEL.onnx --bank BANK_DIR --image IMG [--gpu] [--shape] [--out DIR]\n"
+        << "       patchaoi_infer ... --json OUT.json\n";
 }
 
 std::string arg_value(int argc, char** argv, const std::string& key, const std::string& default_value = "") {
@@ -35,7 +35,7 @@ bool has_flag(int argc, char** argv, const std::string& key) {
 
 void write_json(
     const std::string& path,
-    const poc2::PipelineResult& result,
+    const patchaoi::PipelineResult& result,
     const std::string& image_path,
     bool shape_enabled) {
     std::ofstream out(path);
@@ -81,13 +81,13 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    poc2::PipelineConfig config;
+    patchaoi::PipelineConfig config;
     config.onnx_path = onnx;
     config.bank_dir = bank;
     config.use_gpu = use_gpu;
     config.shape.enabled = use_shape;
 
-    poc2::Pipeline pipeline(config);
+    patchaoi::Pipeline pipeline(config);
     const auto result = pipeline.run(image);
 
     std::cout << "score=" << result.image_score

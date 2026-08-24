@@ -17,14 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
-from poc2.bank import MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.defaults import default_align_image, default_bank_dir  # noqa: E402
-from poc2.infer import infer_one  # noqa: E402
-from poc2.io import load_rgb  # noqa: E402
-from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
-from poc2.shape import ShapeConfig  # noqa: E402
+from patchaoi.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
+from patchaoi.bank import MemoryBank  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE  # noqa: E402
+from patchaoi.defaults import default_align_image, default_bank_dir  # noqa: E402
+from patchaoi.infer import infer_one  # noqa: E402
+from patchaoi.io import load_rgb  # noqa: E402
+from patchaoi.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
+from patchaoi.shape import ShapeConfig  # noqa: E402
 
 
 def _cosine(a: np.ndarray, b: np.ndarray) -> float:
@@ -55,7 +55,7 @@ def _cosine(a: np.ndarray, b: np.ndarray) -> float:
 @click.option(
     "--cpp-bin",
     type=click.Path(path_type=Path),
-    default=ROOT / "cpp" / "build" / "poc2_infer",
+    default=ROOT / "cpp" / "build" / "patchaoi_infer",
     show_default=True,
 )
 @click.option(
@@ -127,7 +127,7 @@ def main(
             cmd.append("--shape")
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
-            raise click.ClickException(f"poc2_infer failed:\n{proc.stdout}\n{proc.stderr}")
+            raise click.ClickException(f"patchaoi_infer failed:\n{proc.stdout}\n{proc.stderr}")
         cpp_json = json.loads(json_path.read_text(encoding="utf-8"))
 
     cpp_emb_path = None  # embeddings not in json yet - compare via score/amap from re-run

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace poc2 {
+namespace patchaoi {
 
 class OrtRunner {
 public:
@@ -24,4 +24,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace poc2
+}  // namespace patchaoi

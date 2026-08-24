@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.factory import backbone_slug, describe_backbone, load_backbone  # noqa: E402
-from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET  # noqa: E402
-from poc2.io import dataset_layout, first_image, load_rgb  # noqa: E402
-from poc2.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
+from patchaoi.backbone.factory import backbone_slug, describe_backbone, load_backbone  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE  # noqa: E402
+from patchaoi.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET  # noqa: E402
+from patchaoi.io import dataset_layout, first_image, load_rgb  # noqa: E402
+from patchaoi.preprocess import PreprocessConfig, preprocess_pil  # noqa: E402
 
 
 @click.command()

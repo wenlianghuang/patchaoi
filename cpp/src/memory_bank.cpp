@@ -1,11 +1,11 @@
-#include "poc2/memory_bank.hpp"
+#include "patchaoi/memory_bank.hpp"
 
 #include <fstream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
 
-namespace poc2 {
+namespace patchaoi {
 namespace {
 
 float parse_json_number(const std::string& json, const std::string& key) {
@@ -68,4 +68,4 @@ MemoryBank MemoryBank::load(const std::string& bank_dir) {
     return bank;
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

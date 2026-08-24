@@ -1,13 +1,13 @@
 #pragma once
 
-#include "poc2/constants.hpp"
-#include "poc2/shape.hpp"
+#include "patchaoi/constants.hpp"
+#include "patchaoi/shape.hpp"
 
 #include <opencv2/core.hpp>
 #include <string>
 #include <vector>
 
-namespace poc2 {
+namespace patchaoi {
 
 struct PipelineConfig {
     std::string onnx_path;
@@ -40,4 +40,4 @@ struct PipelineResult {
     float shape_symmetry = 0.f;
 };
 
-}  // namespace poc2
+}  // namespace patchaoi

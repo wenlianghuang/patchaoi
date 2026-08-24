@@ -19,7 +19,7 @@ FILL_BGR = (128, 128, 128)
 @dataclass(frozen=True)
 class ShapeConfig:
     """Ellipse / missing-corner rule. Opt-in; credit_card ignores this.
-    C++ enables the same rule with poc2_infer --shape.
+    C++ enables the same rule with patchaoi_infer --shape.
     """
 
     enabled: bool = True

@@ -1,17 +1,17 @@
-#include "poc2/pipeline.hpp"
+#include "patchaoi/pipeline.hpp"
 
-#include "poc2/memory_bank.hpp"
-#include "poc2/ort_runner.hpp"
-#include "poc2/preprocess.hpp"
-#include "poc2/scorer.hpp"
-#include "poc2/segmenter.hpp"
-#include "poc2/shape.hpp"
+#include "patchaoi/memory_bank.hpp"
+#include "patchaoi/ort_runner.hpp"
+#include "patchaoi/preprocess.hpp"
+#include "patchaoi/scorer.hpp"
+#include "patchaoi/segmenter.hpp"
+#include "patchaoi/shape.hpp"
 
 #include <chrono>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace poc2 {
+namespace patchaoi {
 
 class Pipeline::Impl {
 public:
@@ -107,4 +107,4 @@ PipelineResult Pipeline::run(const std::string& image_path) {
     return run_bgr(bgr);
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

@@ -1,8 +1,8 @@
-#include "poc2/segmenter.hpp"
+#include "patchaoi/segmenter.hpp"
 
 #include <opencv2/imgproc.hpp>
 
-namespace poc2 {
+namespace patchaoi {
 
 cv::Mat upsample_anomaly_map(const cv::Mat& amap, int size) {
     cv::Mat up;
@@ -22,4 +22,4 @@ cv::Mat segment_anomaly_map(const cv::Mat& amap_up, float threshold, int morph_k
     return mask;
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

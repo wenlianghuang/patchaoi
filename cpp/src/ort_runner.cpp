@@ -1,11 +1,11 @@
-#include "poc2/ort_runner.hpp"
+#include "patchaoi/ort_runner.hpp"
 
 #include <onnxruntime_c_api.h>
 #include <onnxruntime_cxx_api.h>
 
 #include <stdexcept>
 
-namespace poc2 {
+namespace patchaoi {
 
 struct OrtRunner::Impl {
     Ort::Env env;
@@ -16,7 +16,7 @@ struct OrtRunner::Impl {
     std::string execution_provider;
 
     explicit Impl(const std::string& onnx_path, bool use_gpu)
-        : env(ORT_LOGGING_LEVEL_WARNING, "poc2"),
+        : env(ORT_LOGGING_LEVEL_WARNING, "patchaoi"),
           session_options(),
           session(nullptr),
           execution_provider("CPUExecutionProvider") {
@@ -88,4 +88,4 @@ std::vector<float> OrtRunner::run(const std::vector<float>& pixel_values, int im
     return std::vector<float>(out_data, out_data + out_count);
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

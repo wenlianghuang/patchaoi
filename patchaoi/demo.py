@@ -17,16 +17,16 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from poc2.bank import MemoryBank
-from poc2.backbone.dinov3 import load_vits16_wrapper
-from poc2.constants import IMAGE_SIZE
-from poc2.defaults import DEFAULT_CATEGORY, default_align_image
-from poc2.infer import infer_one
-from poc2.io import load_rgb
-from poc2.preprocess import PreprocessConfig, preprocess_pil
-from poc2.score import image_score
-from poc2.segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
-from poc2.vis import make_triptych, save_triptych
+from patchaoi.bank import MemoryBank
+from patchaoi.backbone.dinov3 import load_vits16_wrapper
+from patchaoi.constants import IMAGE_SIZE
+from patchaoi.defaults import DEFAULT_CATEGORY, default_align_image
+from patchaoi.infer import infer_one
+from patchaoi.io import load_rgb
+from patchaoi.preprocess import PreprocessConfig, preprocess_pil
+from patchaoi.score import image_score
+from patchaoi.segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
+from patchaoi.vis import make_triptych, save_triptych
 
 DEFAULT_CATEGORIES = (DEFAULT_CATEGORY,)
 DEFAULT_BACKBONES = ("dinov3", "efficientnet")
@@ -263,7 +263,7 @@ def run_cpp_benchmark(
         cmd.append("--gpu")
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
-        raise RuntimeError(f"poc2_benchmark failed:\n{proc.stdout}\n{proc.stderr}")
+        raise RuntimeError(f"patchaoi_benchmark failed:\n{proc.stdout}\n{proc.stderr}")
     return json.loads(proc.stdout)
 
 
@@ -295,7 +295,7 @@ def run_cpp_infer(
         cmd.append("--gpu")
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
-        raise RuntimeError(f"poc2_infer failed:\n{proc.stdout}\n{proc.stderr}")
+        raise RuntimeError(f"patchaoi_infer failed:\n{proc.stdout}\n{proc.stderr}")
     return json.loads(json_path.read_text(encoding="utf-8"))
 
 
@@ -314,7 +314,7 @@ def _cpp_triptych(image: Image.Image, heatmap_path: Path, mask_path: Path) -> np
         0.55 * original.astype(np.float32) + 0.45 * mask_rgb.astype(np.float32)
     ).clip(0, 255).astype(np.uint8)
 
-    from poc2.vis import _label
+    from patchaoi.vis import _label
 
     return np.concatenate(
         [
@@ -760,7 +760,7 @@ def render_html(manifest: dict[str, Any]) -> str:
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>PoC2 Demo Dashboard</title>
+  <title>PatchAOI Demo Dashboard</title>
   <style>
     :root {{
       --bg: #f6f7fb;
@@ -829,7 +829,7 @@ def render_html(manifest: dict[str, Any]) -> str:
 </head>
 <body>
   <header>
-    <h1>PoC2 — Few-shot AOI</h1>
+    <h1>PatchAOI — Few-shot AOI</h1>
     <p>少量良品建庫，對陌生同類物件輸出 OK/NG、heatmap 與 mask。下方含 latency 與 Python / C++ 對齊。</p>
   </header>
   <main>
@@ -890,7 +890,7 @@ def render_html(manifest: dict[str, Any]) -> str:
       <div class="gallery">{gallery_html()}</div>
     </section>
   </main>
-  <footer>Generated {manifest.get('timestamp', '')} — PoC2 Phase 3 (fair timing)</footer>
+  <footer>Generated {manifest.get('timestamp', '')} — PatchAOI Phase 3 (fair timing)</footer>
 </body>
 </html>
 """

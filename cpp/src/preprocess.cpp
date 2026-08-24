@@ -1,11 +1,11 @@
-#include "poc2/preprocess.hpp"
+#include "patchaoi/preprocess.hpp"
 
-#include "poc2/constants.hpp"
+#include "patchaoi/constants.hpp"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace poc2 {
+namespace patchaoi {
 
 std::vector<float> preprocess_bgr(const cv::Mat& bgr, int image_size) {
     cv::Mat rgb;
@@ -36,4 +36,4 @@ std::vector<float> preprocess_image_file(const std::string& path, int image_size
     return preprocess_bgr(bgr, image_size);
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

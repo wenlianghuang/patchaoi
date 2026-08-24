@@ -1,4 +1,4 @@
-#include "poc2/scorer.hpp"
+#include "patchaoi/scorer.hpp"
 
 #include <Accelerate/Accelerate.h>
 
@@ -6,7 +6,7 @@
 #include <cmath>
 #include <limits>
 
-namespace poc2 {
+namespace patchaoi {
 namespace {
 
 void l2_normalize_rows(std::vector<float>& mat, int rows, int cols) {
@@ -88,4 +88,4 @@ ScoreResult score_embeddings(
     return result;
 }
 
-}  // namespace poc2
+}  // namespace patchaoi

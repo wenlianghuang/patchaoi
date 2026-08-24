@@ -1,11 +1,11 @@
 #pragma once
 
-#include "poc2/memory_bank.hpp"
+#include "patchaoi/memory_bank.hpp"
 
 #include <opencv2/core.hpp>
 #include <vector>
 
-namespace poc2 {
+namespace patchaoi {
 
 struct ScoreResult {
     cv::Mat anomaly_map;  // CV_32FC1 grid x grid
@@ -20,4 +20,4 @@ ScoreResult score_embeddings(
     const MemoryBank& bank,
     const std::string& score_mode = "max");
 
-}  // namespace poc2
+}  // namespace patchaoi

@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace poc2 {
+namespace patchaoi {
 
 struct BankMeta {
     int n_patches = 0;
@@ -26,4 +26,4 @@ private:
     std::vector<float> vectors_;  // row-major (N, C)
 };
 
-}  // namespace poc2
+}  // namespace patchaoi

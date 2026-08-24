@@ -1,4 +1,4 @@
-#include "poc2/pipeline.hpp"
+#include "patchaoi/pipeline.hpp"
 
 #include <opencv2/imgcodecs.hpp>
 
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     const bool use_gpu = has_flag(argc, argv, "--gpu");
 
     if (onnx.empty() || bank.empty() || image.empty()) {
-        std::cerr << "Usage: poc2_benchmark --onnx M.onnx --bank DIR --image IMG [--gpu] [--warmup N] [--runs N]\n";
+        std::cerr << "Usage: patchaoi_benchmark --onnx M.onnx --bank DIR --image IMG [--gpu] [--warmup N] [--runs N]\n";
         return 1;
     }
 
@@ -51,11 +51,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    poc2::PipelineConfig config;
+    patchaoi::PipelineConfig config;
     config.onnx_path = onnx;
     config.bank_dir = bank;
     config.use_gpu = use_gpu;
-    poc2::Pipeline pipeline(config);
+    patchaoi::Pipeline pipeline(config);
 
     for (int i = 0; i < warmup; ++i) {
         (void)pipeline.run_bgr(bgr);
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     score_ms.reserve(static_cast<size_t>(runs));
     segment_ms.reserve(static_cast<size_t>(runs));
 
-    poc2::PipelineResult last;
+    patchaoi::PipelineResult last;
     for (int i = 0; i < runs; ++i) {
         last = pipeline.run_bgr(bgr);
         totals.push_back(last.total_ms);

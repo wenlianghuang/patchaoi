@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.constants import IMAGE_SIZE, MODEL_ID, MODEL_KEY  # noqa: E402
-from poc2.exportable import load_exportable_vits16  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE, MODEL_ID, MODEL_KEY  # noqa: E402
+from patchaoi.exportable import load_exportable_vits16  # noqa: E402
 
 
 def _flat_cos(a: np.ndarray, b: np.ndarray) -> float:

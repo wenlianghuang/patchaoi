@@ -19,15 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
-from poc2.bank import MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
-from poc2.infer import infer_one  # noqa: E402
-from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
-from poc2.segment import mask_area_ratio  # noqa: E402
-from poc2.shape import shape_config_from_yaml  # noqa: E402
-from poc2.vis import make_triptych, save_triptych  # noqa: E402
+from patchaoi.backbone.dinov3 import load_vits16_wrapper  # noqa: E402
+from patchaoi.bank import MemoryBank  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE  # noqa: E402
+from patchaoi.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
+from patchaoi.infer import infer_one  # noqa: E402
+from patchaoi.io import dataset_layout, list_images, load_rgb  # noqa: E402
+from patchaoi.segment import mask_area_ratio  # noqa: E402
+from patchaoi.shape import shape_config_from_yaml  # noqa: E402
+from patchaoi.vis import make_triptych, save_triptych  # noqa: E402
 
 
 def _load_config(config_path: Path | None) -> dict:

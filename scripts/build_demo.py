@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.defaults import DEFAULT_CATEGORY, default_align_image, default_bank_dir  # noqa: E402
-from poc2.demo import build_demo_pack  # noqa: E402
+from patchaoi.defaults import DEFAULT_CATEGORY, default_align_image, default_bank_dir  # noqa: E402
+from patchaoi.demo import build_demo_pack  # noqa: E402
 
 
 @click.command()
@@ -81,13 +81,13 @@ from poc2.demo import build_demo_pack  # noqa: E402
 @click.option(
     "--cpp-bin",
     type=click.Path(path_type=Path),
-    default=ROOT / "cpp" / "build" / "poc2_infer",
+    default=ROOT / "cpp" / "build" / "patchaoi_infer",
     show_default=True,
 )
 @click.option(
     "--cpp-benchmark-bin",
     type=click.Path(path_type=Path),
-    default=ROOT / "cpp" / "build" / "poc2_benchmark",
+    default=ROOT / "cpp" / "build" / "patchaoi_benchmark",
     show_default=True,
 )
 @click.option(
@@ -106,7 +106,7 @@ from poc2.demo import build_demo_pack  # noqa: E402
     "--skip-align-panel/--run-align-panel",
     default=False,
     show_default=True,
-    help="Skip Python vs C++ visual panel (needs poc2_infer)",
+    help="Skip Python vs C++ visual panel (needs patchaoi_infer)",
 )
 @click.option("--local-files-only/--download", default=True, show_default=True)
 @click.option("--gpu/--cpu", default=True, show_default=True, help="Benchmark with GPU (MPS/CoreML)")

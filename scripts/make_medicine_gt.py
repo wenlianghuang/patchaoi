@@ -2,7 +2,7 @@
 """Create MVTec-style GT masks for data/custom/medicine/test/scratch.
 
 Coordinates are fractions of the EXIF-upright image. Masks are rotated back
-to the raw pixel grid used by poc2.io.load_rgb (no EXIF transpose).
+to the raw pixel grid used by patchaoi.io.load_rgb (no EXIF transpose).
 """
 
 from __future__ import annotations

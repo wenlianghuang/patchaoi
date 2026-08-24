@@ -21,14 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
-from poc2.bank import BankMeta, MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE, PATCH_SIZE  # noqa: E402
-from poc2.coreset import coreset_sampling  # noqa: E402
-from poc2.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
-from poc2.embed import extract_patch_embeddings  # noqa: E402
-from poc2.io import dataset_layout, list_images, load_rgb  # noqa: E402
-from poc2.score import calibrate_threshold, image_score  # noqa: E402
+from patchaoi.backbone.factory import backbone_slug, load_backbone  # noqa: E402
+from patchaoi.bank import BankMeta, MemoryBank  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE, PATCH_SIZE  # noqa: E402
+from patchaoi.coreset import coreset_sampling  # noqa: E402
+from patchaoi.defaults import DEFAULT_CATEGORY, DEFAULT_DATASET, default_config_path  # noqa: E402
+from patchaoi.embed import extract_patch_embeddings  # noqa: E402
+from patchaoi.io import dataset_layout, list_images, load_rgb  # noqa: E402
+from patchaoi.score import calibrate_threshold, image_score  # noqa: E402
 
 
 def _load_config(config_path: Path | None) -> dict:

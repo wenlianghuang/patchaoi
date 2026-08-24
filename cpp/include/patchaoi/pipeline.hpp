@@ -1,12 +1,12 @@
 #pragma once
 
-#include "poc2/types.hpp"
+#include "patchaoi/types.hpp"
 
 #include <memory>
 #include <opencv2/core.hpp>
 #include <string>
 
-namespace poc2 {
+namespace patchaoi {
 
 class Pipeline {
 public:
@@ -22,4 +22,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace poc2
+}  // namespace patchaoi

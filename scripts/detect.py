@@ -20,21 +20,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from poc2.backbone.factory import backbone_slug, load_backbone  # noqa: E402
-from poc2.bank import MemoryBank  # noqa: E402
-from poc2.constants import IMAGE_SIZE  # noqa: E402
-from poc2.defaults import (  # noqa: E402
+from patchaoi.backbone.factory import backbone_slug, load_backbone  # noqa: E402
+from patchaoi.bank import MemoryBank  # noqa: E402
+from patchaoi.constants import IMAGE_SIZE  # noqa: E402
+from patchaoi.defaults import (  # noqa: E402
     DEFAULT_BACKBONE,
     DEFAULT_CATEGORY,
     default_bank_dir,
     default_config_path,
     resolve_bank_npz,
 )
-from poc2.infer import infer_one  # noqa: E402
-from poc2.io import list_images, load_rgb  # noqa: E402
-from poc2.segment import SegmentConfig  # noqa: E402
-from poc2.shape import shape_config_from_yaml  # noqa: E402
-from poc2.vis import make_triptych, overlay_heatmap, overlay_mask, save_triptych  # noqa: E402
+from patchaoi.infer import infer_one  # noqa: E402
+from patchaoi.io import list_images, load_rgb  # noqa: E402
+from patchaoi.segment import SegmentConfig  # noqa: E402
+from patchaoi.shape import shape_config_from_yaml  # noqa: E402
+from patchaoi.vis import make_triptych, overlay_heatmap, overlay_mask, save_triptych  # noqa: E402
 
 
 def _backbone_from_bank(bank: MemoryBank, override: str | None) -> str:
@@ -131,7 +131,7 @@ def main(
     if shape is False:
         shape_config = None
     elif shape is True and shape_config is None:
-        from poc2.shape import ShapeConfig
+        from patchaoi.shape import ShapeConfig
 
         shape_config = ShapeConfig()
 
