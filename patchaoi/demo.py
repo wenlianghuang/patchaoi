@@ -355,6 +355,7 @@ def build_align_panel(
         threshold=py_result.threshold,
         is_ng=py_result.is_ng,
         image_size=IMAGE_SIZE,
+        regions=py_result.regions,
     )
 
     cpp_dir = out_path.parent / "_cpp_tmp"

@@ -8,7 +8,7 @@ train/good（少量良品）
     → 建 Memory Bank + 用 test/good 校準約 5% FPR
     → 陌生同類物件（新照片或 test/）
     → score + heatmap + mask
-    → OK / NG，以及瑕疵位置
+    → OK / NG，以及瑕疵位置（region bbox / 面積）
 ```
 
 本 repo 的工作範例是 `data/custom/medicine`（藥板照片）。公開 MVTec AD 只是開發時用來鎖契約的附錄，不是產品類別。
@@ -54,9 +54,9 @@ python3 scripts/evaluate.py
 
 `detect` 輸出在 `outputs/detect/medicine/`：
 
-- `*_triptych.png` — 原圖 / heatmap / pred mask
+- `*_triptych.png` — 原圖 / heatmap / pred mask（mask 上有 region bbox）
 - `*_heatmap.png`、`*_overlay.png`、`*_mask.png`
-- `results.json` — 每張 score、threshold、OK/NG
+- `results.json` — 每張 score、threshold、OK/NG、`n_regions` 與各 blob 的 bbox / area / score
 
 換一個物件：複製同一套資料夾，然後：
 
@@ -74,6 +74,7 @@ python3 scripts/detect.py --category my_part --input /path/to/unseen/
 3. Anomaly score = `1 - max cosine`（越大越不像良品）
 4. 整張分數 = `max(anomaly_map)`（預設）
 5. `score >= threshold` → **NG**；門檻由良品分數 **95 分位**校準（目標 FPR ≈ 5%）
+6. 對 pred mask 做 connected components，輸出每顆瑕疵的 bbox / 面積 / 分數（**不改** OK/NG）
 
 | 指標 | 產線語言 |
 |------|----------|
@@ -82,7 +83,35 @@ python3 scripts/detect.py --category my_part --input /path/to/unseen/
 
 `evaluate.py` 額外算 Image/Pixel AUROC、PRO，方便比較算法，**不是**另一套產線判定。
 
-與 `AOI_Example` 是同一套檢測哲學；PatchAOI 多了 binary mask、整批指標、以及 C++ pack。
+與 `AOI_Example` 是同一套檢測哲學；PatchAOI 多了 binary mask、瑕疵 region 清單、整批指標、以及 C++ pack。
+
+---
+
+## 瑕疵區域（regions）
+
+cosine 只給整張分數和一張紅斑 mask。`extract_defect_regions`（`patchaoi/segment.py`）把 mask 拆成連通塊，方便報「幾顆、在哪、多大」。小於 32 px 的碎點不列入清單；原始 mask 與 OK/NG 不變。座標是檢測圖 384²，不是手機原圖像素。
+
+Python `detect` / `visualize` 有這一層；C++ `patchaoi_infer` 還沒做。
+
+本機 medicine test（16 張）方向：良品大多 `regions=0`；`test/marker` 約 1–4 區；缺角 `IMG_1395` 為 1 區（shape 補上的 chip）。過殺的良品仍可能有 1 區——那是原本的 FPR，不是這層新判的。
+
+自己測（庫已建過的話）：
+
+```bash
+python3 scripts/detect.py \
+  --input data/custom/medicine/test/missing \
+  --out outputs/detect/try_regions_missing
+
+python3 scripts/detect.py \
+  --input data/custom/medicine/test/marker \
+  --out outputs/detect/try_regions_marker
+
+python3 scripts/detect.py \
+  --input data/custom/medicine/test/good \
+  --out outputs/detect/try_regions_good
+```
+
+終端機看 `regions=`。圖看 `*_overlay.png` / `*_triptych.png` 最右欄的黃框（`#1 336px`）。數字在該資料夾 `results.json` 的 `n_regions` 與 `regions`（`bbox`、`area`、`max_score` / `mean_score`、`centroid`）。
 
 ---
 
@@ -205,6 +234,7 @@ open outputs/phase3/index.html
 | 契約鎖定 | ✅ | tensor / preprocess / score 與 AOI_Example 對齊 |
 | 建庫 + detect | ✅ | custom layout、Coreset、`scripts/detect.py` |
 | heatmap / mask | ✅ | upsample + threshold + morphology |
+| 瑕疵 region | ✅ | connected components → bbox / 面積（Python detect） |
 | 整批指標 | ✅ | AUROC / PRO / FPR / FNR |
 | backbone 對照 | ✅ | DINOv3 vs EfficientNet-B0 |
 | C++ ONNX | ✅ | `patchaoi_infer` / `patchaoi_benchmark` |
@@ -242,4 +272,5 @@ python3 scripts/evaluate.py --dataset mvtec --category metal_nut
 
 - Few-shot 對光照、構圖、細刮傷敏感；門檻是 5% FPR 近似，不是產線 KPI
 - C++ preprocess 無 PyTorch antialias，分數會有微小 drift；應同端建庫、同端推理
+- region 清單只在 Python；C++ infer 仍只有整張 score + mask
 - 腳本 `vis_mvtec.py` / `eval_mvtec.py` 是歷史檔名，功能已通用

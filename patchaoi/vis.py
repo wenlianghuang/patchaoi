@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+
+if TYPE_CHECKING:
+    from .segment import DefectRegion
 
 
 def _to_rgb_uint8(image: Image.Image, size: tuple[int, int] | None = None) -> np.ndarray:
@@ -54,6 +58,7 @@ def overlay_mask(
     color: tuple[int, int, int] = (255, 64, 64),
     alpha: float = 0.45,
     size: int | None = None,
+    regions: list[DefectRegion] | None = None,
 ) -> np.ndarray:
     """Return RGB uint8 image with predicted mask blended on top."""
     if size is None:
@@ -66,7 +71,38 @@ def overlay_mask(
     sel = m > 0
     tint = np.array(color, dtype=np.float32)
     overlay[sel] = (1.0 - alpha) * overlay[sel] + alpha * tint
-    return overlay.clip(0, 255).astype(np.uint8)
+    rgb = overlay.clip(0, 255).astype(np.uint8)
+    if regions:
+        rgb = draw_region_boxes(rgb, regions)
+    return rgb
+
+
+def draw_region_boxes(
+    rgb: np.ndarray,
+    regions: list[DefectRegion],
+    *,
+    color: tuple[int, int, int] = (255, 220, 0),
+) -> np.ndarray:
+    """Draw bbox + index on an RGB uint8 image. Does not mutate ``rgb``."""
+    out = rgb.copy()
+    for i, region in enumerate(regions, start=1):
+        x, y, w, h = region.bbox
+        cv2.rectangle(out, (x, y), (x + w - 1, y + h - 1), color, 2)
+        label = f"#{i} {region.area}px"
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+        ty = max(y - 4, th + 2)
+        cv2.rectangle(out, (x, ty - th - 2), (x + tw + 4, ty + 2), (0, 0, 0), thickness=-1)
+        cv2.putText(
+            out,
+            label,
+            (x + 2, ty),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            color,
+            1,
+            cv2.LINE_AA,
+        )
+    return out
 
 
 def _label(img: np.ndarray, text: str) -> np.ndarray:
@@ -96,12 +132,13 @@ def make_triptych(
     is_ng: bool | None = None,
     image_size: int | None = None,
     note: str = "",
+    regions: list[DefectRegion] | None = None,
 ) -> np.ndarray:
     """Horizontal panel: original | heatmap overlay | mask overlay."""
     size = image_size or anomaly_map_up.shape[0]
     original = _to_rgb_uint8(image, (size, size))
     heat = overlay_heatmap(image, anomaly_map_up, size=size)
-    masked = overlay_mask(image, mask, size=size)
+    masked = overlay_mask(image, mask, size=size, regions=regions)
 
     panels = [
         _label(original, "original"),

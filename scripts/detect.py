@@ -172,12 +172,15 @@ def main(
             is_ng=result.is_ng,
             image_size=image_size,
             note=result.shape_reason if result.shape_ng else "",
+            regions=result.regions,
         )
         save_triptych(triptych_path, triptych)
         Image.fromarray(overlay_heatmap(image, result.anomaly_map_up, size=image_size)).save(
             heatmap_path
         )
-        Image.fromarray(overlay_mask(image, result.mask, size=image_size)).save(overlay_path)
+        Image.fromarray(
+            overlay_mask(image, result.mask, size=image_size, regions=result.regions)
+        ).save(overlay_path)
         Image.fromarray((np.asarray(result.mask) > 0).astype(np.uint8) * 255).save(mask_path)
 
         rows.append(
@@ -189,6 +192,8 @@ def main(
                 "is_ng": bool(result.is_ng),
                 "shape_ng": bool(result.shape_ng),
                 "shape_reason": result.shape_reason,
+                "n_regions": len(result.regions),
+                "regions": [region.to_jsonable() for region in result.regions],
                 "triptych": str(triptych_path),
                 "heatmap": str(heatmap_path),
                 "overlay": str(overlay_path),
@@ -196,7 +201,10 @@ def main(
             }
         )
         extra = f"  {result.shape_reason}" if result.shape_ng else ""
-        click.echo(f"  [{label}] score={result.image_score:.4f}  {path.name}{extra}")
+        click.echo(
+            f"  [{label}] score={result.image_score:.4f}  "
+            f"regions={len(result.regions)}  {path.name}{extra}"
+        )
 
     summary = {
         "timestamp": datetime.now(timezone.utc).isoformat(),

@@ -4,6 +4,10 @@
 Score should see the tablet, not the wooden desk. Originals are kept under
 data/custom/medicine/_uncropped/. Background outside the pill is filled gray
 and the crop is padded to square so 384×384 resize does not squash the oval.
+
+Without --image, every file under train/good and test/ is processed. Pass
+--image to crop a single file (path, filename, or stem). --restore --image
+puts that one original back.
 """
 
 from __future__ import annotations
@@ -159,6 +163,60 @@ def iter_targets() -> list[Path]:
     return rels
 
 
+def _as_dest(path: Path) -> Path:
+    """Map a real file under CATEGORY (or _uncropped) to the in-place dest path."""
+    resolved = path.expanduser().resolve()
+    try:
+        rel = resolved.relative_to(UNCROPPED.resolve())
+        return CATEGORY / rel
+    except ValueError:
+        pass
+    try:
+        rel = resolved.relative_to(CATEGORY.resolve())
+    except ValueError as exc:
+        raise click.ClickException(
+            f"{path} is not under {CATEGORY.relative_to(ROOT)}"
+        ) from exc
+    if rel.parts and rel.parts[0] == "_uncropped":
+        return CATEGORY / Path(*rel.parts[1:])
+    return resolved
+
+
+def resolve_targets(image: str | None) -> list[Path]:
+    catalog = iter_targets()
+    if image is None:
+        return catalog
+
+    raw = Path(image).expanduser()
+    if raw.exists() and raw.is_file():
+        dest = _as_dest(raw)
+        if dest.suffix.lower() not in IMAGE_EXTS:
+            raise click.ClickException(f"not an image: {dest}")
+        return [dest]
+
+    under_cat = CATEGORY / image
+    if under_cat.exists() and under_cat.is_file():
+        return [_as_dest(under_cat)]
+
+    needle = Path(image)
+    rel_matches = [d for d in catalog if str(d.relative_to(CATEGORY)) == image]
+    if rel_matches:
+        return rel_matches
+    name_matches = [d for d in catalog if d.name == needle.name]
+    if len(name_matches) == 1:
+        return name_matches
+    stem_matches = [d for d in catalog if d.stem == needle.stem]
+    if len(stem_matches) == 1:
+        return stem_matches
+    matches = name_matches or stem_matches
+    if not matches:
+        raise click.ClickException(
+            f"no image matching {image!r} under {CATEGORY.relative_to(ROOT)}"
+        )
+    listing = "\n".join(f"  {p.relative_to(CATEGORY)}" for p in matches)
+    raise click.ClickException(f"ambiguous image {image!r}:\n{listing}")
+
+
 def _qc_panel(src: np.ndarray, crop: np.ndarray, contour: np.ndarray) -> np.ndarray:
     vis = src.copy()
     cv2.drawContours(vis, [contour], -1, (0, 255, 0), 6)
@@ -173,26 +231,46 @@ def _qc_panel(src: np.ndarray, crop: np.ndarray, contour: np.ndarray) -> np.ndar
     return np.hstack([left, gap, right])
 
 
+def _restore_one(dest: Path) -> None:
+    rel = dest.relative_to(CATEGORY)
+    src = UNCROPPED / rel
+    if not src.is_file():
+        raise click.ClickException(f"No backup at {src}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    click.echo(f"restored {rel}")
+
+
 @click.command()
+@click.option(
+    "--image",
+    "image",
+    default=None,
+    help="One image: path, name, or stem under data/custom/medicine (train/good or test/).",
+)
 @click.option("--restore", is_flag=True, help="Copy _uncropped originals back into place.")
 @click.option("--qc/--no-qc", default=True, help="Write before/after QC panels.")
-def main(restore: bool, qc: bool) -> None:
+def main(image: str | None, restore: bool, qc: bool) -> None:
     if restore:
-        if not UNCROPPED.exists():
-            raise click.ClickException(f"No backup at {UNCROPPED}")
-        n = 0
-        for src in UNCROPPED.rglob("*"):
-            if not src.is_file() or src.suffix.lower() not in IMAGE_EXTS:
-                continue
-            dest = CATEGORY / src.relative_to(UNCROPPED)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
-            click.echo(f"restored {dest.relative_to(CATEGORY)}")
-            n += 1
-        click.echo(f"restored {n} images")
+        if image is None:
+            if not UNCROPPED.exists():
+                raise click.ClickException(f"No backup at {UNCROPPED}")
+            n = 0
+            for src in UNCROPPED.rglob("*"):
+                if not src.is_file() or src.suffix.lower() not in IMAGE_EXTS:
+                    continue
+                dest = CATEGORY / src.relative_to(UNCROPPED)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+                click.echo(f"restored {dest.relative_to(CATEGORY)}")
+                n += 1
+            click.echo(f"restored {n} images")
+            return
+        for dest in resolve_targets(image):
+            _restore_one(dest)
         return
 
-    targets = iter_targets()
+    targets = resolve_targets(image)
     if not targets:
         raise click.ClickException(f"No images under {CATEGORY}/train/good or test/")
     if qc:

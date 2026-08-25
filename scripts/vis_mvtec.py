@@ -178,6 +178,7 @@ def main(
                 is_ng=result.is_ng,
                 image_size=image_size,
                 note=result.shape_reason if result.shape_ng else "",
+                regions=result.regions,
             )
             out_path = out_dir / out_name
             save_triptych(out_path, triptych)
@@ -191,13 +192,15 @@ def main(
                 "shape_ng": result.shape_ng,
                 "shape_reason": result.shape_reason,
                 "mask_area_ratio": mask_area_ratio(result.mask),
+                "n_regions": len(result.regions),
+                "regions": [region.to_jsonable() for region in result.regions],
             }
             entries.append(entry)
             click.echo(
                 f"  {group_name}/{path.name}: score={result.image_score:.4f} "
                 f"{'NG' if result.is_ng else 'OK'}"
                 f"{'  ' + result.shape_reason if result.shape_ng else ''}  "
-                f"mask={entry['mask_area_ratio']:.4f}"
+                f"mask={entry['mask_area_ratio']:.4f}  regions={entry['n_regions']}"
             )
 
     defect_entries = [e for e in entries if e["group"] != "good"]

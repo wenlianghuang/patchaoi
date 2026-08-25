@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import cv2
@@ -13,7 +13,13 @@ from PIL import Image
 from .constants import IMAGE_SIZE
 from .preprocess import PreprocessConfig, preprocess_pil
 from .score import image_score
-from .segment import SegmentConfig, segment_anomaly_map, upsample_anomaly_map
+from .segment import (
+    DefectRegion,
+    SegmentConfig,
+    extract_defect_regions,
+    segment_anomaly_map,
+    upsample_anomaly_map,
+)
 from .shape import ShapeConfig, ShapeResult, evaluate_ellipse_chip
 
 if TYPE_CHECKING:
@@ -32,6 +38,7 @@ class InferenceResult:
     threshold: float
     shape_ng: bool = False
     shape_reason: str = ""
+    regions: list[DefectRegion] = field(default_factory=list)
 
 
 @torch.inference_mode()
@@ -74,6 +81,9 @@ def infer_one(
             )
             mask = np.maximum(mask, miss_up)
 
+    regions = extract_defect_regions(
+        mask, amap_up, min_area=seg_cfg.min_region_area
+    )
     return InferenceResult(
         embeddings=emb,
         anomaly_map=amap,
@@ -84,4 +94,5 @@ def infer_one(
         threshold=threshold,
         shape_ng=shape_ng,
         shape_reason=shape_reason,
+        regions=regions,
     )
