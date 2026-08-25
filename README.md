@@ -3,19 +3,23 @@
 少量良品建 **Memory Bank**，對沒見過的同類物件判斷 **有沒有瑕疵、瑕疵在哪**。  
 Python 負責日常建庫與檢測；C++ ONNX Runtime 是同一條管線的部署草稿。
 
-```text
-train/good（少量良品）
-    → 建 Memory Bank + 用 test/good 校準約 5% FPR
-    → 陌生同類物件（新照片或 test/）
-    → score + heatmap + mask
-    → OK / NG，以及瑕疵位置（region bbox / 面積）
-```
-
-本 repo 的工作範例是 `data/custom/medicine`（藥板照片）。公開 MVTec AD 只是開發時用來鎖契約的附錄，不是產品類別。
+`detect.py` / `build_bank.py` 的 `--category` 預設是 **`medicine`**。換物件一定要帶名稱，否則會載到藥錠的 bank。
 
 ---
 
-## 快速開始
+## 執行順序
+
+拍照背景（桌子、牆、手）會進 384×384，bank 會把背景差當成瑕疵。所以 **先去背 / crop，再健庫，再測**。train 與 test 要用同一套 crop。
+
+```text
+1. 資料放進 data/custom/<物件>/
+2. 去背 / crop（有腳本的物件）
+3. python3 scripts/build_bank.py --category <物件>
+4. python3 scripts/detect.py --category <物件> --input <圖或資料夾>
+5. （可選）visualize / evaluate 看整批 test
+```
+
+### 1. 環境
 
 ```bash
 cd /Volumes/T7_SSD/patchaoi
@@ -23,47 +27,107 @@ python3 -m venv .venv
 .venv/bin/python3 -m pip install -r requirements.txt
 ```
 
-macOS 沒有 `python` 這個指令，請用 `python3`。腳本會自動改用 `.venv`，不必每次 `activate`。
+macOS 沒有 `python`，請用 `python3`。腳本會自動改用 `.venv`。
 
-資料放成：
+### 2. 資料
 
 ```text
 data/custom/<物件>/
   train/good/                 # 只放良品，建庫用
-  test/good/                  # 沒進過庫的良品：校準 + 看過殺
+  test/good/                  # 沒進過庫的良品：校準門檻 + 看過殺
   test/<瑕疵名>/              # 沒進過庫的不良：看漏檢與位置
   ground_truth/<瑕疵名>/<stem>_mask.png   # 可選；沒有也能 detect
+  _uncropped/                 # crop 腳本備份的原圖（不要拿來建庫）
 ```
 
-範例已在 `data/custom/medicine/`（`train/good` 53 張，`test/good` 10 張，`test/marker` 5 張，`test/missing` 1 張）。
+現有物件：`medicine`、`credit_card`、`business_card`。同一張圖不要同時出現在 `train/good` 和 `test/good`。
+
+### 3. 去背 / crop
+
+| 物件 | 腳本 | 說明 |
+|------|------|------|
+| `medicine` | `scripts/crop_medicine.py` | 藥錠 ROI，灰底、pad 成正方形 |
+| `credit_card` | `scripts/crop_credit_card.py` | 綠色卡面透視拉正 |
+| `business_card` | （還沒有） | 背景一變，detect 很容易打在桌子上 |
+
+藥錠 `color` / `sam` 都可以單張或整批：
 
 ```bash
-# 建庫（預設 custom / medicine）
-python3 scripts/build_bank.py
+# 整批 train/good + test/（木桌用 color，背景雜用 sam）
+python3 scripts/crop_medicine.py
+python3 scripts/crop_medicine.py --backend sam
 
-# 對陌生圖或資料夾檢測
-python3 scripts/detect.py --input data/custom/medicine/test/missing
-# or
-python3 scripts/detect.py --input data/custom/medicine/test/marker
-python3 scripts/detect.py --input /path/to/new_photo.jpeg
+# 只處理一張
+python3 scripts/crop_medicine.py --image test/missing/IMG_1398.jpeg
+python3 scripts/crop_medicine.py --backend sam --image IMG_1398.jpeg
 
-# 有整理好的 test 集時：三聯圖 + 整批指標
-python3 scripts/visualize.py
-python3 scripts/evaluate.py
+# 還原（整批或單張）
+python3 scripts/crop_medicine.py --restore
+python3 scripts/crop_medicine.py --restore --image IMG_1398.jpeg
 ```
 
-`detect` 輸出在 `outputs/detect/medicine/`：
+`--backend sam` 第一次會下載 SAM 2。QC 圖在 `outputs/phase1/_medicine_crop_qc/`。缺角邊緣不要用 `color` 的大 dilate 去補圓，SAM 路徑是為了保住碎邊。
 
-- `*_triptych.png` — 原圖 / heatmap / pred mask（mask 上有 region bbox）
+信用卡：
+
+```bash
+python3 scripts/crop_credit_card.py
+python3 scripts/crop_credit_card.py --restore
+```
+
+crop 完再進下一步。只 crop train、test 仍帶桌子，門檻還是會被背景拉開。
+
+### 4. 建庫
+
+預設用 `test/good` 的分數校準約 5% FPR。若建庫時 `test/good` 是空的，會退回 `train/good`——那些圖的 patch 已在 bank 裡，門檻會極緊，沒見過的良品會幾乎全 NG。
+
+```bash
+python3 scripts/build_bank.py --category medicine
+python3 scripts/build_bank.py --category credit_card
+python3 scripts/build_bank.py --category business_card
+python3 scripts/build_bank.py --category "name you can write to build bank"
+```
+
+輸出：`outputs/phase1/bank/dinov3_<物件>/`（`bank.npz`、`meta.json`、`vectors.bin`）。  
+加了新的 train 照片或重做 crop 之後，要再跑一次建庫。
+
+### 5. 檢測
+
+```bash
+python3 scripts/detect.py \
+  --category medicine \
+  --input data/custom/medicine/test/marker \
+  --out outputs/detect/try_regions_marker_medicine
+
+python3 scripts/detect.py \
+  --category business_card \
+  --input data/custom/business_card/test/marker \
+  --out outputs/detect/try_region_marker_business_card
+
+python3 scripts/detect.py \
+  --category <same name of build bank> \
+  --input /path/to/new_photo.jpeg
+
+```
+
+也可 `--bank outputs/phase1/bank/dinov3_<物件>`。藥錠缺角規則（橢圓 chip）只套 `medicine`；其他物件不要開 `--shape`。
+
+輸出（`--out`，預設 `outputs/detect/<category>/`）：
+
+- `*_triptych.png` — 原圖 / heatmap / pred mask（黃框是 region）
 - `*_heatmap.png`、`*_overlay.png`、`*_mask.png`
-- `results.json` — 每張 score、threshold、OK/NG、`n_regions` 與各 blob 的 bbox / area / score
+- `results.json` — score、threshold、OK/NG、`n_regions`、各 blob 的 bbox / area / score
 
-換一個物件：複製同一套資料夾，然後：
+終端機看 `regions=`。座標是 384²，不是手機原圖像素。
+
+### 6. 整批 test（可選）
 
 ```bash
-python3 scripts/build_bank.py --category my_part
-python3 scripts/detect.py --category my_part --input /path/to/unseen/
+python3 scripts/visualize.py --category medicine
+python3 scripts/evaluate.py --category medicine
 ```
+
+`evaluate.py` 額外算 Image/Pixel AUROC、PRO，方便比較算法，**不是**另一套產線判定。
 
 ---
 
@@ -81,54 +145,7 @@ python3 scripts/detect.py --category my_part --input /path/to/unseen/
 | **FPR**（Overkill） | 良品被判 NG / 過殺 |
 | **FNR**（Underkill） | 不良被判 OK / 漏檢 |
 
-`evaluate.py` 額外算 Image/Pixel AUROC、PRO，方便比較算法，**不是**另一套產線判定。
-
-與 `AOI_Example` 是同一套檢測哲學；PatchAOI 多了 binary mask、瑕疵 region 清單、整批指標、以及 C++ pack。
-
----
-
-## 瑕疵區域（regions）
-
-cosine 只給整張分數和一張紅斑 mask。`extract_defect_regions`（`patchaoi/segment.py`）把 mask 拆成連通塊，方便報「幾顆、在哪、多大」。小於 32 px 的碎點不列入清單；原始 mask 與 OK/NG 不變。座標是檢測圖 384²，不是手機原圖像素。
-
-Python `detect` / `visualize` 有這一層；C++ `patchaoi_infer` 還沒做。
-
-本機 medicine test（16 張）方向：良品大多 `regions=0`；`test/marker` 約 1–4 區；缺角 `IMG_1395` 為 1 區（shape 補上的 chip）。過殺的良品仍可能有 1 區——那是原本的 FPR，不是這層新判的。
-
-自己測（庫已建過的話）：
-
-```bash
-python3 scripts/detect.py \
-  --input data/custom/medicine/test/missing \
-  --out outputs/detect/try_regions_missing
-
-python3 scripts/detect.py \
-  --input data/custom/medicine/test/marker \
-  --out outputs/detect/try_regions_marker
-
-python3 scripts/detect.py \
-  --input data/custom/medicine/test/good \
-  --out outputs/detect/try_regions_good
-```
-
-終端機看 `regions=`。圖看 `*_overlay.png` / `*_triptych.png` 最右欄的黃框（`#1 336px`）。數字在該資料夾 `results.json` 的 `n_regions` 與 `regions`（`bbox`、`area`、`max_score` / `mean_score`、`centroid`）。
-
----
-
-## 本機 medicine 結果（DINOv3-vits16）
-
-| 項目 | 值 |
-|------|-----|
-| train good | 53 |
-| test | 16（10 good + 5 marker + 1 missing） |
-| Image AUROC | 0.98 |
-| Pixel AUROC | —（這批沒有 pixel GT） |
-| PRO | — |
-| @ bank threshold | FPR ≈ 0.10、FNR = 0 |
-
-樣本很少，數字只代表方向。看位置請開 `outputs/phase1/vis/medicine/`。
-
-建庫參數（`configs/dinov3.yaml`）：coreset 2048、seed 42、FPR 0.05。
+藥錠另有 `patchaoi/shape.py`：crop 成灰底橢圓後，用輪廓補「缺一塊 cosine 看不見」的 chip。名片 / 信用卡不要用這條。
 
 ---
 
@@ -144,15 +161,9 @@ python3 scripts/detect.py \
 | Image score | 預設 `max(anomaly_map)` |
 | NG | `score >= threshold` |
 
-驗收（對齊 `AOI_Example.aoi.backbone.Dinov3Backbone`）：
-
 ```bash
-python3 scripts/verify_contract.py \
-  --image /Volumes/T7_SSD/AOI_Example/IMG_0982.jpg \
-  --out outputs/phase0/contract_report.json
+python3 scripts/verify_contract.py
 ```
-
-flat cosine ≥ 0.999；本機紀錄已通過。
 
 ---
 
@@ -162,16 +173,17 @@ flat cosine ≥ 0.999；本機紀錄已通過。
 patchaoi/
 ├── patchaoi/                 # 算法與 I/O
 ├── scripts/
-│   ├── build_bank.py     # 從 train/good 建庫
-│   ├── detect.py         # 對新圖 / 資料夾檢測
-│   ├── visualize.py      # test 集三聯圖
-│   ├── evaluate.py       # 整批 AUROC / PRO / 曲線
+│   ├── crop_medicine.py  # 藥錠去背（單張 --image 或整批）
+│   ├── crop_credit_card.py
+│   ├── build_bank.py
+│   ├── detect.py
+│   ├── visualize.py
+│   ├── evaluate.py
 │   ├── export_onnx.py
 │   └── build_demo.py
-├── configs/dinov3.yaml   # 主設定
-├── cpp/                  # ONNX Runtime 部署
-├── data/custom/          # 自有資料（預設）
-├── data/mvtec/           # 可選，公開集驗收
+├── configs/dinov3.yaml
+├── cpp/
+├── data/custom/
 └── outputs/
 ```
 
@@ -179,7 +191,7 @@ patchaoi/
 
 ## C++ 部署
 
-需要 Homebrew：`cmake`、`opencv`、`onnxruntime`（C++ headers）。ONNX Runtime 的 `.dylib` 用專案 `.venv` 裡 pip 裝的那份。
+需要 Homebrew：`cmake`、`opencv`、`onnxruntime`（C++ headers）。ONNX Runtime 的 `.dylib` 用專案 `.venv` 裡 pip 裝的那份。Python `detect` 的 region 清單 C++ 還沒做。
 
 ```bash
 brew install cmake opencv onnxruntime   # 若尚未安裝
@@ -191,11 +203,11 @@ cmake --build cpp/build -j4
 ./cpp/build/patchaoi_infer \
   --onnx outputs/phase2/dinov3_vits16_384.onnx \
   --bank outputs/phase1/bank/dinov3_medicine \
-  --image "data/custom/medicine/test/marker/IMG_1391 copy.jpeg" \
+  --image data/custom/medicine/test/marker/IMG_1391_marker1.jpeg \
   --out outputs/phase2/vis/medicine_marker \
   --json outputs/phase2/vis/medicine_marker/result.json
 
-# Ellipse / missing-corner rule（與 patchaoi/shape.py 相同；預設關閉）
+# 藥錠缺角（與 patchaoi/shape.py 相同；預設關閉）
 ./cpp/build/patchaoi_infer \
   --onnx outputs/phase2/dinov3_vits16_384.onnx \
   --bank outputs/phase1/bank/dinov3_medicine \
@@ -205,12 +217,7 @@ cmake --build cpp/build -j4
   --json outputs/phase2/vis/medicine_chip/result.json
 
 python3 scripts/verify_cpp_align.py
-python3 scripts/verify_cpp_align.py \
-  --shape \
-  --image data/custom/medicine/test/missing/IMG_1395.jpeg
 ```
-
-本機對齊（medicine / marker）：score diff **0.00034**，OK/NG 一致。缺角圖加 `--shape` 時 score diff **0.00152**，shape NG 一致。C++ P50 約 **1017 ms**（歷史 metal_nut 紀錄），瓶頸在 naive GEMM；換 BLAS 後應重測。
 
 明確不做：TensorRT、FAISS、多尺度特徵。
 
@@ -231,29 +238,26 @@ open outputs/phase3/index.html
 
 | 階段 | 狀態 | 說明 |
 |------|------|------|
-| 契約鎖定 | ✅ | tensor / preprocess / score 與 AOI_Example 對齊 |
-| 建庫 + detect | ✅ | custom layout、Coreset、`scripts/detect.py` |
-| heatmap / mask | ✅ | upsample + threshold + morphology |
-| 瑕疵 region | ✅ | connected components → bbox / 面積（Python detect） |
+| 契約鎖定 | ✅ | tensor / preprocess / score 對齊 |
+| 去背 / crop | ✅ | medicine（color / SAM）、credit_card |
+| 建庫 + detect | ✅ | `--category`、Coreset、`scripts/detect.py` |
+| heatmap / mask / region | ✅ | Python detect |
 | 整批指標 | ✅ | AUROC / PRO / FPR / FNR |
-| backbone 對照 | ✅ | DINOv3 vs EfficientNet-B0 |
-| C++ ONNX | ✅ | `patchaoi_infer` / `patchaoi_benchmark` |
+| C++ ONNX | ✅ | `patchaoi_infer`（尚無 region 清單） |
 | Demo | ✅ | 離線 HTML 看板 |
 
 對照 backbone（可選）：
 
 ```bash
-python3 scripts/build_bank.py --backbone efficientnet
-python3 scripts/evaluate.py --backbone efficientnet
-python3 scripts/benchmark_python.py
-python3 scripts/compare_backbones.py
+python3 scripts/build_bank.py --category medicine --backbone efficientnet
+python3 scripts/evaluate.py --category medicine --backbone efficientnet
 ```
 
 ---
 
 ## 附錄：公開集驗收（MVTec AD）
 
-開發時用 `metal_nut` / `screw` 鎖管線與 C++ pack。**不是**要檢的產品。舊腳本名 `vis_mvtec.py` / `eval_mvtec.py` 仍可用，請顯式帶 `--dataset mvtec`（現在預設是 `custom`）。
+開發時用來鎖管線，**不是**要檢的產品。
 
 ```bash
 python3 scripts/download_mvtec.py --category metal_nut --category screw
@@ -262,15 +266,15 @@ python3 scripts/visualize.py --dataset mvtec --category metal_nut
 python3 scripts/evaluate.py --dataset mvtec --category metal_nut
 ```
 
-當時 DINOv3、coreset=2048：`metal_nut` Image AUROC 1.00 / FNR 0；`screw` Image AUROC 0.83 / FNR 0.37。細紋理與 manipulation 會和良品重疊——medicine 目前也偏這類，不是「換資料集就會自動變 metal_nut」。
-
 設定檔 `configs/dinov3_mvtec.yaml` 只給這條附錄用。
 
 ---
 
 ## 已知限制
 
-- Few-shot 對光照、構圖、細刮傷敏感；門檻是 5% FPR 近似，不是產線 KPI
+- 去背與建庫是分開的：crop 完必須重建 bank；bank 不會自己忽略桌子
+- `crop_medicine.py` 不能拿去切名片；`color` 只適合木桌淺色藥，雜背景用 `--backend sam`
+- `business_card` 還沒有 crop 腳本時，光照 / 構圖 / 背景一變，`max(anomaly_map)` 很容易打在空桌
+- Few-shot 門檻是 5% FPR 近似，不是產線 KPI；用 train 圖校準會過緊
 - C++ preprocess 無 PyTorch antialias，分數會有微小 drift；應同端建庫、同端推理
-- region 清單只在 Python；C++ infer 仍只有整張 score + mask
-- 腳本 `vis_mvtec.py` / `eval_mvtec.py` 是歷史檔名，功能已通用
+- region 清單只在 Python
